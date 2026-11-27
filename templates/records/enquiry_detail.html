@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}{{ object.enquiry_number }}{% endblock %}
+{% block content %}
+<nav class="page-crumb" aria-label="Breadcrumb"><a href="{% url 'enquiry_list' %}">Enquiries</a><i class="bi bi-chevron-right" aria-hidden="true"></i><span aria-current="page">{{ object.enquiry_number }}</span></nav>
+<div class="page-heading">
+  <div class="ui-title"><h1>{{ object.title }}</h1><p>{{ object.client.name }} · Created {{ object.created_at|date:"d M Y" }}</p></div>
+  <div class="ui-toolbar">
+    <form method="post" action="{% url 'enquiry_download_pdf' object.pk %}">{% csrf_token %}<button class="btn btn-outline-secondary" type="submit"><i class="bi bi-download" aria-hidden="true"></i> Download PDF</button></form>
+    {% if can_edit %}<a class="btn btn-outline-secondary" href="{% url 'enquiry_edit' object.pk %}">Edit enquiry</a>{% endif %}
+    <a class="btn btn-primary" href="{% url 'quotation_create' %}?enquiry={{ object.pk }}"><i class="bi bi-file-earmark-text" aria-hidden="true"></i> Prepare quotation</a>
+  </div>
+</div>
+<section class="panel-card ui-section">
+  <div class="panel-head"><h2>Enquiry details</h2>{% include "ui/status.html" with status=object.status label=object.get_status_display only %}</div>
+  <dl class="profile-grid">
+    <div><dt>Priority</dt><dd>{{ object.get_priority_display }}</dd></div>
+    <div><dt>Expected value</dt><dd>{% if object.expected_value != None %}₹ {{ object.expected_value|floatformat:"2g" }}{% else %}—{% endif %}</dd></div>
+    <div><dt>Assigned to</dt><dd>{% if object.assigned_to %}{{ object.assigned_to.full_name|default:object.assigned_to.username }}{% else %}—{% endif %}</dd></div>
+    <div><dt>Expected close date</dt><dd>{{ object.expected_close_date|date:"d M Y"|default:"—" }}</dd></div>
+    <div class="profile-wide"><dt>Description</dt><dd>{{ object.description|default:"—"|linebreaksbr }}</dd></div>
+  </dl>
+  <div class="ui-toolbar record-footer">
+    <small>Created by {{ object.created_by.full_name|default:object.created_by.username }} · Last updated {{ object.updated_at|date:"d M Y, H:i" }}</small>
+    {% if active_membership.role == "ADMIN" or active_membership.role == "MANAGER" %}<form method="post" action="{% url 'enquiry_delete' object.pk %}" data-progress data-confirm="Delete this enquiry?" data-confirm-label="Delete enquiry">{% csrf_token %}<button class="btn btn-outline-danger" type="submit">Delete</button></form>{% endif %}
+  </div>
+</section>
+<section class="panel-card" aria-labelledby="linked-quotations">
+  <div class="panel-head"><h2 id="linked-quotations">Linked quotations</h2></div>
+  {% if quotations %}
+    <ul class="erp-action-list">
+      {% for quotation in quotations %}
+        <li><a href="{% url 'quotation_detail' quotation.pk %}"><span>{{ quotation.document_number }} · {{ quotation.subject }}</span>{% include "ui/status.html" with status=quotation.status label=quotation.get_status_display only %}</a></li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="text-secondary mb-0">No quotations are linked to this enquiry.</p>
+  {% endif %}
+</section>
+{% endblock %}

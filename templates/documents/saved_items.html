@@ -1,0 +1,10 @@
+<div class="table-responsive" tabindex="0" role="region" aria-label="Saved line items">
+  <table class="table align-middle ui-register ui-stack-table{% if paper %} paper-table{% endif %}" role="table">
+    <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Description</th><th role="columnheader" scope="col">HSN/SAC</th><th role="columnheader" scope="col">Quantity</th><th role="columnheader" class="ui-money" scope="col">Rate</th><th role="columnheader" class="ui-money" scope="col">Taxable</th><th role="columnheader" class="ui-money" scope="col">GST</th><th role="columnheader" class="ui-money" scope="col">Total</th></tr></thead>
+    <tbody role="rowgroup">
+      {% for item in document.items.all %}
+      <tr role="row"><td role="cell">{{ item.description }}</td><td role="cell" data-label="HSN/SAC">{{ item.hsn_sac|default:"—" }}</td><td role="cell" data-label="Quantity">{{ item.quantity }}{% if item.unit %} {{ item.unit }}{% endif %}</td><td role="cell" class="ui-money" data-label="Rate">₹ {{ item.unit_price|floatformat:"2g" }}</td><td role="cell" class="ui-money" data-label="Taxable">₹ {{ item.taxable_amount|floatformat:"2g" }}</td><td role="cell" class="ui-money" data-label="GST">₹ {{ item.tax_amount|floatformat:"2g" }}</td><td role="cell" class="ui-money" data-label="Total">₹ {{ item.line_total|floatformat:"2g" }}</td></tr>
+      {% empty %}<tr role="row"><td role="cell" class="row-empty" colspan="7">{% include "ui/empty.html" with title="No line items" only %}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>

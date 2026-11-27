@@ -1,0 +1,19 @@
+{% extends platform_base %}
+{% block title %}Permanently delete company{% endblock %}
+{% block content %}
+<section class="panel-card">
+<h1 class="text-danger">Permanently delete {{ company.name }}</h1>
+<p>This cannot be undone. Confirm authorization, retention requirements and a current backup before proceeding.</p>
+<p>Global user accounts and uploaded files are retained. Company audit history will be deleted.</p>
+<table class="table"><thead><tr><th>Record type</th><th>Count</th></tr></thead><tbody>{% for name, count in record_counts %}<tr><td>{{ name }}</td><td>{{ count }}</td></tr>{% endfor %}</tbody></table>
+<p>Document line items are also removed with their parent documents.</p>
+{% if company.status == 'ACTIVE' %}<p>Suspend this company before deleting it.</p>{% else %}
+<form method="post">{% csrf_token %}
+<div class="mb-3"><label for="company_name">Type the exact company name: {{ company.name }}</label><input class="form-control" id="company_name" name="company_name" required></div>
+<div class="mb-3"><label for="password">Your System Admin password</label><input class="form-control" id="password" name="password" type="password" autocomplete="current-password" required></div>
+<div class="mb-3"><label><input type="checkbox" name="confirm" value="yes" required> I confirm permanent deletion and have authorization and a backup.</label></div>
+<button class="btn btn-danger" type="submit">Permanently delete company</button>
+</form>{% endif %}
+<a class="btn btn-outline-secondary mt-3" href="{% url 'company_admin_detail' company.pk %}">Cancel</a>
+</section>
+{% endblock %}

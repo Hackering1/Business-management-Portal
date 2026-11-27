@@ -1,0 +1,82 @@
+{% extends platform_base %}
+{% block title %}Platform overview{% endblock %}
+{% block content %}
+<header class="business-heading">
+  <div class="business-title">
+    <h1>Platform overview</h1>
+    <p>Manage company workspaces and review onboarding.</p>
+  </div>
+  <a class="btn btn-primary" href="{% url 'company_create' %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> New company</a>
+</header>
+
+<section class="platform-stats ui-section" aria-label="Company workspace counts">
+  <a class="platform-stat" href="{% url 'company_admin_list' %}">
+    <span class="metric-icon"><i class="bi bi-buildings" aria-hidden="true"></i></span>
+    <span><span class="platform-stat-label">Total workspaces</span><strong>{{ metrics.total }}</strong></span>
+  </a>
+  <a class="platform-stat" href="{% url 'company_admin_list' %}?status={{ active_status }}">
+    <span class="metric-icon metric-icon-success"><i class="bi bi-check2-circle" aria-hidden="true"></i></span>
+    <span><span class="platform-stat-label">Active workspaces</span><strong>{{ metrics.active }}</strong></span>
+  </a>
+  <a class="platform-stat" href="{% url 'company_admin_list' %}?status={{ pending_status }}">
+    <span class="metric-icon metric-icon-warning"><i class="bi bi-hourglass-split" aria-hidden="true"></i></span>
+    <span><span class="platform-stat-label">Awaiting approval</span><strong>{{ metrics.pending }}</strong></span>
+  </a>
+  <a class="platform-stat" href="{% url 'company_admin_list' %}?status={{ suspended_status }}">
+    <span class="metric-icon metric-icon-neutral"><i class="bi bi-pause-circle" aria-hidden="true"></i></span>
+    <span><span class="platform-stat-label">Suspended</span><strong>{{ metrics.suspended }}</strong></span>
+  </a>
+</section>
+
+<div class="platform-overview-grid ui-section">
+  <section class="panel-card" aria-labelledby="recent-companies">
+    <div class="panel-head platform-section-head">
+      <h2 id="recent-companies">Recent companies</h2>
+      <a href="{% url 'company_admin_list' %}">Company directory <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+    </div>
+    {% if recent_companies %}
+      <ul class="platform-company-list">
+      {% for company in recent_companies %}
+        <li>
+          <a href="{% url 'company_admin_detail' company.pk %}">{{ company.name }}</a>
+          {% include "companies/status.html" with company=company only %}
+        </li>
+      {% endfor %}
+      </ul>
+    {% else %}
+      {% include "ui/empty.html" with title="No company workspaces yet" description="Add a company to give its team a dashboard, invoices, payments and reports." icon="buildings" only %}
+    {% endif %}
+  </section>
+  <section class="panel-card" aria-labelledby="onboarding">
+    <div class="panel-head"><h2 id="onboarding">Workspace onboarding</h2></div>
+    {% if metrics.pending %}
+      <p>{{ metrics.pending }} compan{{ metrics.pending|pluralize:"y,ies" }} awaiting approval.</p>
+      <a class="btn btn-outline-primary" href="{% url 'company_admin_list' %}?status={{ pending_status }}">Review pending companies</a>
+    {% elif not metrics.total %}
+      <ol class="onboarding-steps">
+        <li>Register the company and its administrator.</li>
+        <li>Approve the company after verifying its details.</li>
+        <li>The company administrator sets their password and signs in to the workspace.</li>
+      </ol>
+    {% else %}
+      <p>No companies are waiting for approval.</p>
+    {% endif %}
+    {% if metrics.active %}
+      <div class="workspace-handoff">
+        <h3>Work in an active company</h3>
+        <p>Open the company dashboard to manage enquiries, invoices, purchase orders and payments.</p>
+        <a class="btn btn-outline-primary" href="{% url 'platform_workspace_access' %}">Open company workspace</a>
+      </div>
+    {% endif %}
+  </section>
+</div>
+{% if user.is_staff and user.is_superuser %}
+<section class="panel-card" aria-labelledby="platform-admin-title">
+  <div class="panel-head"><h2 id="platform-admin-title">System access</h2></div>
+  <div class="ui-toolbar justify-content-start">
+    <a class="btn btn-outline-secondary" href="{% url 'admin:accounts_user_changelist' %}"><i class="bi bi-person-gear me-1" aria-hidden="true"></i> Manage users</a>
+    <a class="btn btn-outline-secondary" href="{% url 'admin:auth_group_changelist' %}"><i class="bi bi-shield-lock me-1" aria-hidden="true"></i> Permission groups</a>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

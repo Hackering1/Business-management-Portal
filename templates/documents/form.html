@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{% if is_create %}Create{% else %}Edit{% endif %} {{ record_type }}{% endblock %}
+{% block content %}
+<nav class="page-crumb" aria-label="Breadcrumb"><a href="{% url cancel_url %}">{{ record_type }} list</a><i class="bi bi-chevron-right" aria-hidden="true"></i><span aria-current="page">{% if is_create %}New draft{% else %}Edit draft{% endif %}</span></nav>
+<div class="page-heading">
+  <div class="ui-title"><h1>{% if is_create %}Create{% else %}Edit{% endif %} {{ record_type }}</h1><p>Review the document details, pricing, and terms before saving your draft.</p></div>
+</div>
+<form method="post" data-progress novalidate class="document-editor" data-document-editor>
+  {% csrf_token %}
+  {% if not is_create %}<input type="hidden" name="revision" value="{{ revision|default_if_none:'' }}">{% endif %}
+  {% include "ui/form_errors.html" with form=form only %}
+  {% for hidden in form.hidden_fields %}{{ hidden }}{{ hidden.errors }}{% endfor %}
+  <section class="panel-card editor-section" aria-labelledby="details-heading">
+    <div class="panel-head"><div><h2 id="details-heading">Document details</h2><p>Choose the party and set the document dates and tax location.</p></div></div>
+    <div class="form-grid editor-details">
+      {% for field in form.visible_fields %}
+        {% if field.name != "terms" and field.name != "notes" %}{% include "ui/field.html" with field=field required_hint=True only %}{% endif %}
+      {% endfor %}
+    </div>
+  </section>
+  <section class="panel-card editor-section" aria-labelledby="items-heading">
+    <div class="panel-head"><div><h2 id="items-heading">Line items</h2><p>Enter the quantity, unit price, discount and GST for each item.</p></div></div>
+    {{ formset.management_form }}
+    {% if formset.non_form_errors %}<div class="alert alert-danger ui-error-summary" role="alert" tabindex="-1">{{ formset.non_form_errors }}</div>{% endif %}
+    <div id="line-items" class="editor-lines">
+      {% for item_form in formset %}{% include "documents/line_fields.html" with item_form=item_form number=forloop.counter only %}{% endfor %}
+    </div>
+    <template id="empty-line-form">{% include "documents/line_fields.html" with item_form=formset.empty_form only %}</template>
+    <div class="editor-add">
+      <button class="btn btn-outline-primary" type="button" id="add-line-item"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add item</button>
+      <span role="status" class="visually-hidden" data-line-announcement></span>
+    </div>
+    <p class="ui-help">Totals are calculated on save. When GST applies, set the place of supply and your company state. Matching states use CGST and SGST. Different states use IGST.</p>
+  </section>
+  {% if form.terms or form.notes %}
+  <section class="panel-card editor-section" aria-labelledby="terms-heading">
+    <div class="panel-head"><h2 id="terms-heading">Terms and notes</h2></div>
+    <div class="form-grid">
+      {% if form.terms %}{% include "ui/field.html" with field=form.terms only %}{% endif %}
+      {% if form.notes %}{% include "ui/field.html" with field=form.notes only %}{% endif %}
+    </div>
+  </section>
+  {% endif %}
+  <div class="editor-footer">
+    <a class="btn btn-outline-secondary" href="{% url cancel_url %}">Cancel</a>
+    <button class="btn btn-primary" type="submit"><i class="bi bi-check2" aria-hidden="true"></i> Save draft</button>
+  </div>
+</form>
+<script defer src="{% static 'js/document_editor.js' %}"></script>
+{% endblock %}

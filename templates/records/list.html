@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}{{ record_type }}{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div class="ui-title"><h1>{{ record_type }}</h1><p>{% if record_type == "Clients" %}Manage customer details, contacts and GST registrations.{% else %}Manage supplier details, contacts and payment terms.{% endif %}</p></div>
+  {% if can_manage %}<a class="btn btn-primary heading-action" href="{% url create_url %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add {{ record_type|slice:":-1"|lower }}</a>{% endif %}
+</div>
+<section class="panel-card table-panel" aria-label="{{ record_type }} register">
+  <div class="panel-head"><h2>{{ record_type }} directory</h2></div>
+  <form method="get" class="filter-bar" role="search" aria-label="Find {{ record_type|lower }}">
+    {% include "ui/search.html" with label="Search by name, email, phone or GSTIN" query=query placeholder="Name, email, phone or GSTIN" only %}
+    <div class="ui-filter-label"><label class="visually-hidden" for="filter-status">Status</label><select class="form-select" id="filter-status" name="status"><option value="">All statuses</option><option value="active"{% if status_filter == "active" %} selected{% endif %}>Active</option><option value="inactive"{% if status_filter == "inactive" %} selected{% endif %}>Inactive</option></select></div>
+    <button class="btn btn-outline-secondary" type="submit">Filter</button>
+    {% if query or status_filter %}<a class="btn btn-link" href="{% url list_url %}">Clear</a>{% endif %}
+  </form>
+  <div class="table-responsive" tabindex="0" role="region" aria-label="{{ record_type }} results">
+    <table class="table align-middle ui-register ui-stack-table" role="table">
+      <thead role="rowgroup"><tr role="row"><th scope="col">Name</th><th scope="col">Contact</th><th scope="col">Email</th><th scope="col">Phone</th><th scope="col">Status</th>{% if can_manage %}<th scope="col" class="text-end">Actions</th>{% endif %}</tr></thead>
+      <tbody role="rowgroup">
+      {% for item in page_obj %}
+        <tr role="row">
+          <td role="cell" class="ui-row-title"><div class="record-identity"><span class="record-avatar" aria-hidden="true">{{ item.name|slice:":1"|upper }}</span><div><a class="record-link" href="{% url detail_url item.pk %}">{{ item.name }}</a>{% if item.gstin %}<span class="record-subtitle">GSTIN {{ item.gstin }}</span>{% endif %}</div></div></td>
+          <td role="cell" data-label="Contact">{{ item.contact_person|default:"—" }}</td>
+          <td role="cell" data-label="Email">{{ item.email|default:"—" }}</td>
+          <td role="cell" data-label="Phone">{{ item.phone|default:"—" }}</td>
+          <td role="cell" data-label="Status">{% if item.is_active %}{% include "ui/status.html" with status="active" label="Active" only %}{% else %}{% include "ui/status.html" with status="inactive" label="Inactive" only %}{% endif %}</td>
+          {% if can_manage %}<td role="cell"><div class="ui-list-actions"><a class="btn btn-sm btn-outline-primary" href="{% url edit_url item.pk %}" aria-label="Edit {{ item.name }}"><i class="bi bi-pencil" aria-hidden="true"></i><span>Edit</span></a></div></td>{% endif %}
+        </tr>
+      {% empty %}
+        <tr role="row"><td role="cell" colspan="{% if can_manage %}6{% else %}5{% endif %}" class="row-empty">{% if query or status_filter %}{% include "ui/empty.html" with title="No matching records" description="Change the search or status filter." icon="search" only %}{% else %}<div class="ui-empty">
+        <span class="ui-empty-icon" aria-hidden="true"><i class="bi bi-people"></i></span>
+        <strong>No {{ record_type|lower }} yet</strong>
+        {% if can_manage %}<a class="btn btn-primary btn-sm mt-1" href="{% url create_url %}">Add {{ record_type|slice:":-1"|lower }}</a>{% endif %}
+        </div>{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "ui/pager.html" with page=page_obj label="Directory pages" %}
+</section>
+{% endblock %}

@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+{% block title %}Dashboard | {{ company.name }}{% endblock %}
+{% block content %}
+<header class="business-heading dashboard-heading">
+  <div class="business-title">
+    <h1>Dashboard</h1>
+    <p>{{ company.name }} <span aria-hidden="true">·</span> {{ role }}{% if dash.scope_note %} <span aria-hidden="true">·</span> {{ dash.scope_note }}{% endif %}</p>
+  </div>
+  <div class="ui-toolbar">
+    <span class="date-chip"><i class="bi bi-calendar3" aria-hidden="true"></i> {% now "d M Y" %}</span>
+    <a class="btn btn-outline-primary" href="{% url 'report_dashboard' %}"><i class="bi bi-bar-chart-line" aria-hidden="true"></i> Reports</a>
+    <a class="btn btn-primary" href="{% url 'invoice_create' %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> New invoice</a>
+  </div>
+</header>
+
+<section class="ui-section" aria-label="Financial summary">
+  <div class="kpi-grid">
+    <div class="kpi">
+      <div class="kpi-head">Outstanding receivables <span class="metric-icon metric-icon-warning"><i class="bi bi-hourglass-split" aria-hidden="true"></i></span></div>
+      <div class="kpi-value">₹ {{ dash.outstanding_total|floatformat:"2g" }}</div>
+      <div class="kpi-note{% if dash.overdue_count %} is-bad{% endif %}">{% if dash.overdue_count %}{{ dash.overdue_count }} overdue · ₹ {{ dash.overdue_total|floatformat:"2g" }}{% else %}Across {{ dash.issued_count }} issued invoice{{ dash.issued_count|pluralize }}{% endif %}</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-head">Total invoiced <span class="metric-icon"><i class="bi bi-receipt" aria-hidden="true"></i></span></div>
+      <div class="kpi-value">₹ {{ dash.invoiced_total|floatformat:"2g" }}</div>
+      <div class="kpi-note">{{ dash.issued_count }} issued invoice{{ dash.issued_count|pluralize }}</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-head">Payments received <span class="metric-icon metric-icon-success"><i class="bi bi-wallet2" aria-hidden="true"></i></span></div>
+      <div class="kpi-value">₹ {{ dash.payments_total|floatformat:"2g" }}</div>
+      <div class="kpi-note">{{ dash.payments_count }} payment{{ dash.payments_count|pluralize }}{% if dash.collection_rate is not None %} · {{ dash.collection_rate }}% of invoiced collected{% endif %}</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-head">Pending quotations <span class="metric-icon metric-icon-info"><i class="bi bi-file-earmark-text" aria-hidden="true"></i></span></div>
+      <div class="kpi-value">{{ dash.pending_quotations }}</div>
+      <div class="kpi-note">{% if dash.pending_quotations %}₹ {{ dash.pending_quotation_total|floatformat:"2g" }} awaiting response{% else %}Nothing awaiting a response{% endif %}</div>
+    </div>
+  </div>
+</section>
+
+<div class="erp-dashboard-grid ui-section">
+  <section class="panel-card" aria-labelledby="work-queue-title">
+    <div class="panel-head"><div><h2 id="work-queue-title">{% if can_manage %}Work queue{% else %}My work queue{% endif %}</h2><p>Open a list to review records and take the next action.</p></div></div>
+    <ul class="erp-action-list">
+      <li><a href="{% url 'invoice_list' %}?attention=overdue"><span><i class="bi bi-clock-history me-2" aria-hidden="true"></i>Overdue balances</span><span class="task-count">{{ dash.overdue_count }}</span></a></li>
+      <li><a href="{% url 'quotation_list' %}?status=ISSUED"><span><i class="bi bi-chat-left-text me-2" aria-hidden="true"></i>Quotations awaiting response</span><span class="task-count">{{ dash.pending_quotations }}</span></a></li>
+      {% for draft in draft_counts %}
+      <li><a href="{{ draft.href }}"><span><i class="bi bi-{{ draft.icon }} me-2" aria-hidden="true"></i>{{ draft.label }}</span><span class="task-count">{{ draft.count }}</span></a></li>
+      {% endfor %}
+    </ul>
+  </section>
+  <section class="panel-card" aria-labelledby="start-work-title">
+    <div class="panel-head"><h2 id="start-work-title">Start an operation</h2></div>
+    <ul class="erp-action-list">
+      <li><a href="{% url 'enquiry_create' %}"><span>Log an enquiry</span><i class="bi bi-plus-lg" aria-hidden="true"></i></a></li>
+      <li><a href="{% url 'quotation_create' %}"><span>Prepare a quotation</span><i class="bi bi-plus-lg" aria-hidden="true"></i></a></li>
+      <li><a href="{% url 'purchase_order_create' %}"><span>Create a purchase order</span><i class="bi bi-plus-lg" aria-hidden="true"></i></a></li>
+      {% if can_manage %}<li><a href="{% url 'payment_create' %}"><span>Record a payment</span><i class="bi bi-plus-lg" aria-hidden="true"></i></a></li>{% endif %}
+    </ul>
+  </section>
+</div>
+
+<div class="erp-dashboard-grid ui-section">
+  <section class="panel-card" aria-labelledby="trend-title">
+    <div class="panel-head"><div><h2 id="trend-title">Invoiced vs collected</h2><p>Last six months · issued invoices by invoice date, payments by payment date</p></div></div>
+    {% if dash.has_series %}
+      <div class="chart-legend"><span><i></i>Invoiced</span><span><i class="is-paid"></i>Collected</span></div>
+      <div class="chart-bars" style="--cols: {{ dash.series|length }}" role="img" aria-label="Monthly invoiced and collected amounts for the last six months">
+        {% for row in dash.series %}
+        <div class="chart-col"><div class="chart-pair">
+          <span class="chart-bar{% if not row.invoiced %} is-zero{% endif %}" style="height: {{ row.invoiced_pct }}%" title="{{ row.full_label }} invoiced: ₹ {{ row.invoiced|floatformat:'2g' }}"></span>
+          <span class="chart-bar is-paid{% if not row.collected %} is-zero{% endif %}" style="height: {{ row.collected_pct }}%" title="{{ row.full_label }} collected: ₹ {{ row.collected|floatformat:'2g' }}"></span>
+        </div></div>
+        {% endfor %}
+      </div>
+      <div class="chart-labels" style="--cols: {{ dash.series|length }}">{% for row in dash.series %}<span>{{ row.label }}</span>{% endfor %}</div>
+      <details class="erp-chart-data">
+        <summary>View chart data</summary>
+        <div class="table-responsive" role="region" tabindex="0" aria-label="Invoiced and collected values by month">
+          <table class="table ui-register">
+            <thead><tr><th scope="col">Month</th><th scope="col">Invoiced</th><th scope="col">Collected</th></tr></thead>
+            <tbody>{% for row in dash.series %}<tr><th scope="row">{{ row.full_label }}</th><td>₹ {{ row.invoiced|floatformat:"2g" }}</td><td>₹ {{ row.collected|floatformat:"2g" }}</td></tr>{% endfor %}</tbody>
+          </table>
+        </div>
+      </details>
+    {% else %}
+      <div class="chart-empty">No invoices or payments in the last six months yet.</div>
+    {% endif %}
+  </section>
+  <section class="panel-card" aria-labelledby="recv-title">
+    <div class="panel-head"><div><h2 id="recv-title">Receivables status</h2><p>Issued invoices by payment position</p></div></div>
+    {% if dash.receivable_mix %}
+      <div class="split-row">
+        {% for row in dash.receivable_mix %}
+        <div class="split-item"><div class="split-meta"><span>{{ row.label }} · {{ row.count }}</span><strong>₹ {{ row.amount|floatformat:"2g" }}</strong></div><div class="split-track" aria-hidden="true"><div class="split-fill is-{{ row.tone }}" style="width: {{ row.pct }}%"></div></div></div>
+        {% endfor %}
+      </div>
+    {% else %}
+      {% include "ui/empty.html" with title="No issued invoices" description="Receivable positions appear once invoices are issued." icon="receipt" only %}
+    {% endif %}
+  </section>
+</div>
+
+<section class="ui-section" aria-labelledby="workspace-records">
+  <div class="section-heading"><h2 id="workspace-records">Workspace records</h2>{% if active_membership.role == "STAFF" %}<span>Document counts reflect your access.</span>{% endif %}</div>
+  <div class="metric-grid workspace-metrics">
+    {% for metric in metrics %}
+      <a class="metric-card metric-link dashboard-metric" href="{% url metric.route %}">
+        <span class="metric-icon" aria-hidden="true"><i class="bi bi-{{ metric.icon }}"></i></span>
+        <span class="metric-main"><span>{{ metric.label }}</span><strong>{{ metric.count }}</strong></span>
+        <i class="bi bi-chevron-right metric-arrow" aria-hidden="true"></i>
+      </a>
+    {% endfor %}
+  </div>
+</section>
+
+<div class="dash-grid dash-grid-even ui-section">
+  <section class="panel-card" aria-labelledby="quote-mix-title">
+    <div class="panel-head"><div><h2 id="quote-mix-title">Quotation pipeline</h2><p>All quotations by status</p></div></div>
+    {% if dash.quotation_mix %}
+      <div class="split-row">{% for row in dash.quotation_mix %}
+        <div class="split-item"><div class="split-meta"><span>{{ row.label }}</span><strong>{{ row.count }}</strong></div><div class="split-track" aria-hidden="true"><div class="split-fill is-{{ row.tone }}" style="width: {{ row.pct }}%"></div></div></div>
+      {% endfor %}</div>
+    {% else %}{% include "ui/empty.html" with title="No quotations yet" icon="file-earmark-text" only %}{% endif %}
+  </section>
+  <section class="panel-card" aria-labelledby="enq-mix-title">
+    <div class="panel-head"><div><h2 id="enq-mix-title">Enquiry pipeline</h2><p>Enquiries by status</p></div></div>
+    {% if dash.enquiry_mix %}
+      <div class="split-row">{% for row in dash.enquiry_mix %}
+        <div class="split-item"><div class="split-meta"><span>{{ row.label }}</span><strong>{{ row.count }}</strong></div><div class="split-track" aria-hidden="true"><div class="split-fill is-{{ row.tone }}" style="width: {{ row.pct }}%"></div></div></div>
+      {% endfor %}</div>
+    {% else %}{% include "ui/empty.html" with title="No enquiries yet" icon="inbox" only %}{% endif %}
+  </section>
+</div>
+
+<div class="dash-grid ui-section">
+  <section class="panel-card recent-panel" aria-labelledby="recent-title">
+    <div class="panel-head"><div><h2 id="recent-title">Recently updated</h2><p>Latest changes to enquiries and business documents.</p></div></div>
+    {% if recent_records %}
+    <ul class="activity-list">
+      {% for record in recent_records %}
+      <li>
+        <span class="activity-icon" aria-hidden="true"><i class="bi bi-file-earmark-text"></i></span>
+        <div class="activity-record"><a class="record-link" href="{{ record.url }}">{{ record.number }}</a><span class="record-subtitle">{{ record.kind }}{% if record.description %} · {{ record.description }}{% endif %}</span></div>
+        {% include "ui/status.html" with status=record.status label=record.status_label %}
+        <time datetime="{{ record.updated_at|date:'c' }}">{{ record.updated_at|date:"d M Y, H:i" }}</time>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+      {% include "ui/empty.html" with title="No recent records" description="Enquiries and documents appear here when they’re created or updated." icon="inbox" %}
+    {% endif %}
+  </section>
+  <section class="panel-card" aria-labelledby="debtors-title">
+    <div class="panel-head"><div><h2 id="debtors-title">Largest balances due</h2><p>Clients with the highest outstanding amounts</p></div></div>
+    {% if dash.top_debtors %}
+      <table class="mini-table"><tbody>{% for name, amount in dash.top_debtors %}<tr><td>{{ name }}</td><td>₹ {{ amount|floatformat:"2g" }}</td></tr>{% endfor %}</tbody></table>
+    {% else %}
+      {% include "ui/empty.html" with title="Nothing outstanding" description="Balances due appear here for issued, unpaid invoices." icon="check2-circle" only %}
+    {% endif %}
+    {% if dash.po_open_count %}<div class="report-stats" style="margin-top:14px"><div><dt>Open purchase orders</dt><dd>{{ dash.po_open_count }} · ₹ {{ dash.po_open_total|floatformat:"2g" }}</dd></div></div>{% endif %}
+  </section>
+</div>
+{% endblock %}

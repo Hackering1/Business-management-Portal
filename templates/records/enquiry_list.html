@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Enquiries{% endblock %}
+{% block content %}
+<div class="page-heading">
+  {% include "ui/page_title.html" with title="Enquiries" description="Track customer requirements, ownership and follow-up." only %}
+  <a class="btn btn-primary" href="{% url 'enquiry_create' %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> New enquiry</a>
+</div>
+<section class="panel-card table-panel" aria-label="Enquiry register">
+  <div class="panel-head"><h2>Enquiry pipeline</h2></div>
+  <form method="get" class="filter-bar" role="search" aria-label="Find enquiries">
+    {% include "ui/search.html" with query=query label="Search enquiries" placeholder="Enquiry number, title or client" only %}
+    {% include "ui/filter_select.html" with name="status" label="Status" any_label="All statuses" options=statuses selected=status_filter only %}
+    {% include "ui/filter_select.html" with name="priority" label="Priority" any_label="All priorities" options=priorities selected=priority_filter only %}
+    <button class="btn btn-outline-secondary" type="submit">Filter</button>
+    {% if query or status_filter or priority_filter %}<a class="btn btn-link" href="{% url 'enquiry_list' %}">Clear</a>{% endif %}
+  </form>
+  <div class="table-responsive" tabindex="0" role="region" aria-label="Enquiry results">
+    <table class="table align-middle ui-register ui-stack-table" role="table">
+      <thead role="rowgroup"><tr role="row"><th scope="col">Enquiry</th><th scope="col">Client</th><th scope="col">Status</th><th scope="col">Priority</th><th scope="col" class="ui-money">Expected value</th><th scope="col">Assigned to</th></tr></thead>
+      <tbody role="rowgroup">
+      {% for item in page_obj %}
+        <tr role="row">
+          <td role="cell" class="ui-row-title"><a class="record-link" href="{% url 'enquiry_detail' item.pk %}">{{ item.title }}</a><span class="record-subtitle">{{ item.enquiry_number }}</span></td>
+          <td role="cell" data-label="Client">{{ item.client.name }}</td>
+          <td role="cell" data-label="Status">{% include "ui/status.html" with status=item.status label=item.get_status_display only %}</td>
+          <td role="cell" data-label="Priority">{{ item.get_priority_display }}</td>
+          <td role="cell" class="ui-money" data-label="Expected value">{% if item.expected_value != None %}₹ {{ item.expected_value|floatformat:"2g" }}{% else %}—{% endif %}</td>
+          <td role="cell" data-label="Assigned to">{% if item.assigned_to %}{{ item.assigned_to.full_name|default:item.assigned_to.username }}{% else %}—{% endif %}</td>
+        </tr>
+      {% empty %}<tr role="row"><td role="cell" class="row-empty" colspan="6">{% if query or status_filter or priority_filter %}{% include "ui/empty.html" with title="No matching enquiries" description="Change your search or filters." icon="search" only %}{% else %}<div class="ui-empty"><span class="ui-empty-icon" aria-hidden="true"><i class="bi bi-inbox"></i></span><strong>No enquiries yet</strong><p>Log a client request to assign it and prepare a quotation.</p><a class="btn btn-primary btn-sm mt-1" href="{% url 'enquiry_create' %}">New enquiry</a></div>{% endif %}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "ui/pager.html" with page=page_obj label="Enquiry pages" %}
+</section>
+{% endblock %}

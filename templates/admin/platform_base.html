@@ -1,0 +1,8 @@
+{% extends 'admin/base_site.html' %}
+{% load static %}
+{% block bodyclass %}{{ block.super }} erp system-platform{% endblock %}
+{% block responsive %}<link rel="stylesheet" href="{% static 'vendor/bootstrap/bootstrap.min.css' %}"><link rel="stylesheet" href="{% static 'css/portal.css' %}"><link rel="stylesheet" href="{% static 'css/erp.css' %}">{{ block.super }}{% endblock %}
+{% block extrahead %}{{ block.super }}<script defer src="{% static 'vendor/bootstrap/bootstrap.bundle.min.js' %}"></script><script defer src="{% static 'js/portal.js' %}"></script>{% endblock %}
+{% block breadcrumbs %}{% endblock %}
+{% block content_title %}{% endblock %}
+{% block footer %}{% include "ui/confirm.html" %}<div class="visually-hidden" id="portal-submit-status" role="status"></div>{{ block.super }}{% endblock %}

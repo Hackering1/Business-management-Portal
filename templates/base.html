@@ -1,0 +1,76 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>{% block title %}Portal{% endblock %} | TechNext</title>
+  <link rel="icon" type="image/png" href="{% if has_brand_mark %}{% static 'branding/technext-mark.png' %}{% else %}{% static 'branding/technext-favicon.png' %}{% endif %}">
+  <link rel="preload" href="{% static 'vendor/inter/inter-latin-wght-normal.woff2' %}" as="font" type="font/woff2" crossorigin>
+  <link href="{% static 'vendor/bootstrap/bootstrap.min.css' %}" rel="stylesheet">
+  <link href="{% static 'vendor/bootstrap-icons/bootstrap-icons.min.css' %}" rel="stylesheet">
+  <link href="{% static 'css/portal.css' %}" rel="stylesheet">
+  <link href="{% static 'css/erp.css' %}" rel="stylesheet">
+  <script>try{if(localStorage.getItem("bizsuite.sidebar")==="collapsed")document.documentElement.setAttribute("data-sidebar-pref","collapsed")}catch(e){}</script>
+  <script defer src="{% static 'vendor/bootstrap/bootstrap.bundle.min.js' %}"></script>
+  <script defer src="{% static 'js/portal.js' %}"></script>
+</head>
+<body class="erp">
+{% if user.is_authenticated %}
+  <a href="#main-content" class="skip-link">Skip to content</a>
+  <div class="app-shell shell-{{ portal_shell.mode }}" data-app-shell>
+    {% include "layout/navigation.html" %}
+    <button type="button" class="nav-scrim" aria-label="Close navigation" tabindex="-1" data-nav-close></button>
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-context">
+          <button type="button" class="icon-btn nav-toggle" aria-label="Open navigation" aria-expanded="false" aria-controls="portal-navigation" data-nav-toggle><i class="bi bi-list" aria-hidden="true"></i></button>
+          <button type="button" class="icon-btn collapse-toggle" aria-label="Collapse sidebar" aria-pressed="false" data-nav-collapse><i class="bi bi-layout-sidebar-inset" aria-hidden="true"></i></button>
+          <div class="topbar-title">
+            <span class="context-label">{% if portal_shell.mode == "platform" %}TechNext platform{% elif portal_shell.mode == "workspace" %}Company workspace{% else %}TechNext{% endif %}</span>
+            <strong>{{ portal_shell.title }}</strong>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          {% if portal_shell.mode == "workspace" %}
+          <a class="record-search-control" href="{% url 'workspace_search' %}" aria-label="Search workspace records"><i class="bi bi-search" aria-hidden="true"></i><span>Search records</span></a>
+          {% endif %}
+          {% if portal_shell.mode == "workspace" %}<span class="topbar-role"><i class="bi bi-person-badge" aria-hidden="true"></i> {{ portal_shell.identity_role }}</span>{% endif %}
+          {% if portal_shell.show_switcher %}
+          <a class="btn btn-outline-secondary workspace-switch" href="{% url 'company_select' %}"><i class="bi bi-arrow-left-right" aria-hidden="true"></i><span>Switch workspace</span></a>
+          {% endif %}
+          <div class="dropdown profile-menu">
+            <button class="dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Account menu">
+              <span class="avatar" aria-hidden="true">{{ user.full_name|default:user.username|slice:":1"|upper }}</span>
+              <span class="profile-name">{{ user.full_name|default:user.username }}</span>
+              <i class="bi bi-chevron-down" aria-hidden="true" style="font-size:.7rem;color:var(--faint)"></i>
+            </button>
+            <div class="dropdown-menu dropdown-menu-end">
+              <div class="profile-head"><strong>{{ user.full_name|default:user.username }}</strong><span>{{ user.email }}</span><span>{{ portal_shell.identity_role }}</span></div>
+              <a class="dropdown-item" href="{% url 'account_profile' %}"><i class="bi bi-person-circle" aria-hidden="true"></i> My account</a>
+              <a class="dropdown-item" href="{% url 'account_password_change' %}"><i class="bi bi-key" aria-hidden="true"></i> Change password</a>
+              <div class="dropdown-divider"></div>
+              <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="dropdown-item danger" type="submit"><i class="bi bi-box-arrow-right" aria-hidden="true"></i> Sign out</button></form>
+            </div>
+          </div>
+        </div>
+      </header>
+      <main class="content-area" id="main-content" tabindex="-1">
+        {% if messages %}<div class="ui-flash toast-stack" aria-label="Notifications">{% for message in messages %}
+          <div class="portal-alert{% if "success" in message.tags %} ui-flash-success{% endif %} alert alert-{% if 'error' in message.tags %}danger{% elif 'success' in message.tags %}success{% elif 'warning' in message.tags %}warning{% else %}info{% endif %} alert-dismissible fade show" role="{% if 'error' in message.tags %}alert{% else %}status{% endif %}">
+            {{ message }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Dismiss message"></button>
+          </div>
+        {% endfor %}</div>{% endif %}
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+{% else %}
+  {% block auth_content %}{% endblock %}
+{% endif %}
+{% include "ui/confirm.html" %}
+<div class="visually-hidden" id="portal-submit-status" role="status"></div>
+</body>
+</html>

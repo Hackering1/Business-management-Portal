@@ -1,0 +1,21 @@
+<div class="group-permissions" data-group-permissions {% include "django/forms/widgets/attrs.html" %}>
+  <div class="permission-tools" data-permission-tools hidden>
+    <label>
+      <span>Search permissions</span>
+      <input type="search" data-permission-search placeholder="Try invoice or view">
+    </label>
+    <label class="permission-option"><input type="checkbox" data-permission-selected> Show selected only</label>
+    <p data-permission-count role="status" aria-live="polite"></p>
+  </div>
+  <p data-permission-empty hidden>No permissions match your search.</p>
+  {% for group, options, index in widget.optgroups %}
+    <details class="permission-section">
+      <summary>{{ group }} <span>{{ options|length }} permission{{ options|length|pluralize }}</span></summary>
+      <div class="permission-options">
+        {% for option in options %}
+          <div class="permission-option" data-permission-option>{% include option.template_name with widget=option %}</div>
+        {% endfor %}
+      </div>
+    </details>
+  {% endfor %}
+</div>

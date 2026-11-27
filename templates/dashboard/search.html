@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Search workspace{% endblock %}
+{% block content %}
+<header class="page-heading">
+  {% include "ui/page_title.html" with title="Search workspace" description="Find clients, vendors, enquiries, quotations, purchase orders and invoices." only %}
+</header>
+<section class="panel-card" aria-label="Search">
+  <form method="get" class="erp-search-form" role="search">
+    {% include "ui/search.html" with query=query label="Search workspace records" placeholder="Company name, enquiry title or document number" only %}
+    <button class="btn btn-primary" type="submit">Search</button>
+  </form>
+  {% if query|length < 2 %}
+    {% include "ui/empty.html" with title="Enter at least two characters" icon="search" only %}
+  {% elif not groups %}
+    {% include "ui/empty.html" with title="No matching records" description="Try another name or document number." icon="search" only %}
+  {% else %}
+    <div class="erp-result-grid">
+    {% for group in groups %}
+      <section>
+        <h2>{{ group.label }}</h2>
+        <ul class="erp-action-list">
+        {% for item in group.rows %}
+          <li><a href="{{ item.href }}"><span>{{ item.name }}</span>{% if item.detail %}<small>{{ item.detail }}</small>{% endif %}</a></li>
+        {% endfor %}
+        </ul>
+      </section>
+    {% endfor %}
+    </div>
+  {% endif %}
+</section>
+{% endblock %}

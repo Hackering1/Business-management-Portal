@@ -1,0 +1,5 @@
+{% if active_membership.role == "ADMIN" or active_membership.role == "MANAGER" %}
+  {% if app_name == "quotation" and document.status == "ISSUED" or app_name == "quotation" and document.status == "ACCEPTED" or app_name == "purchase_order" and document.status == "ISSUED" or app_name == "purchase_order" and document.status == "ACKNOWLEDGED" or app_name == "invoice" and document.status == "ISSUED" %}
+  <a class="btn btn-outline-primary" href="{% url 'document_email' app_name document.pk %}"><i class="bi bi-envelope" aria-hidden="true"></i> Email PDF</a>
+  {% endif %}
+{% endif %}

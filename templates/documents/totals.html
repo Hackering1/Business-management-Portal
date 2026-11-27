@@ -1,0 +1,16 @@
+<dl class="paper-totals">
+  <div><dt>Subtotal</dt><dd>₹ {{ document.subtotal|floatformat:"2g" }}</dd></div>
+  <div><dt>Discount</dt><dd>₹ {{ document.discount_total|floatformat:"2g" }}</dd></div>
+  <div><dt>Taxable value</dt><dd>₹ {{ document.taxable_total|floatformat:"2g" }}</dd></div>
+  {% if document.cgst_total or document.sgst_total %}
+    <div><dt>CGST</dt><dd>₹ {{ document.cgst_total|floatformat:"2g" }}</dd></div>
+    <div><dt>SGST</dt><dd>₹ {{ document.sgst_total|floatformat:"2g" }}</dd></div>
+  {% endif %}
+  {% if document.igst_total %}
+    <div><dt>IGST</dt><dd>₹ {{ document.igst_total|floatformat:"2g" }}</dd></div>
+  {% endif %}
+  {% if not document.cgst_total and not document.sgst_total and not document.igst_total %}
+    <div><dt>GST</dt><dd>₹ {{ document.tax_total|floatformat:"2g" }}</dd></div>
+  {% endif %}
+  <div class="paper-grand-total"><dt>Grand total</dt><dd>₹ {{ document.grand_total|floatformat:"2g" }}</dd></div>
+</dl>

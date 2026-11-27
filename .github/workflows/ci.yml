@@ -1,0 +1,84 @@
+name: BizSuite CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: bmp_ci
+          POSTGRES_USER: bmp_ci
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U bmp_ci -d bmp_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      REDIS_URL: redis://127.0.0.1:6379/1
+      SECRET_KEY: ci-only-secret-key-that-is-long-enough-for-django-deployment-checks-2026
+      DB_NAME: bmp_ci
+      DB_USER: bmp_ci
+      DB_PASSWORD: ci-only-password
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      ALLOWED_HOSTS: localhost,127.0.0.1
+      CSRF_TRUSTED_ORIGINS: https://localhost
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: python -m pip install -r requirements.lock
+      - name: Django deployment checks
+        env:
+          DEBUG: "False"
+          REDIS_URL: redis://127.0.0.1:6379/1
+          SECURE_SSL_REDIRECT: "True"
+          SECURE_HSTS_SECONDS: "31536000"
+          SECURE_HSTS_INCLUDE_SUBDOMAINS: "True"
+          SECURE_HSTS_PRELOAD: "True"
+          SESSION_COOKIE_SECURE: "True"
+          CSRF_COOKIE_SECURE: "True"
+        run: python manage.py check --deploy
+      - name: Guard against committed secrets
+        run: |
+          if git ls-files | grep -E '(^|/)\.env$|(^|/)\.venv/'; then
+            echo "A .env file or .venv directory is tracked in git. Remove it and rotate any exposed secrets."; exit 1
+          fi
+      - name: Ensure committed migrations match the models
+        run: python manage.py makemigrations --check --dry-run
+      - name: Apply migrations to ephemeral CI database
+        run: python manage.py migrate --noinput
+      - name: Collect static files (required before tests - manifest storage)
+        env:
+          DEBUG: "True"
+        run: python manage.py collectstatic --noinput
+      - name: Run automated tests
+        env:
+          DEBUG: "True"
+          BIZSUITE_MEDIA_ROOT: ${{ runner.temp }}/bizsuite-test-media
+        run: python manage.py test --verbosity 2
+      - name: Verify shell backup scripts parse
+        run: bash -n scripts/backup_postgres.sh && bash -n scripts/restore_postgres.sh
+      - name: Build source-only package
+        run: python scripts/package_source.py "${{ runner.temp }}/bizsuite-source.zip"

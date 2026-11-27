@@ -1,0 +1,19 @@
+{
+	log {
+		format filter {
+			wrap json
+			fields {
+				request>uri delete
+				request>headers delete
+			}
+		}
+	}
+}
+
+{$DOMAIN:localhost} {
+	request_body {
+		max_size 12MB
+	}
+	encode zstd gzip
+	reverse_proxy web:8000
+}

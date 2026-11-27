@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Email {{ document.document_number }}{% endblock %}
+{% block content %}
+<nav class="page-crumb" aria-label="Breadcrumb"><a href="{% url app_name|add:'_detail' document.pk %}">{{ document.document_number }}</a><i class="bi bi-chevron-right" aria-hidden="true"></i><span aria-current="page">Email PDF</span></nav>
+<div class="page-heading">{% include "ui/page_title.html" with title="Email document" description="The finalized PDF is attached automatically." only %}</div>
+<form method="post" class="panel-card ui-form-layout" data-progress>
+  {% csrf_token %}
+  {% include "ui/form_errors.html" with form=form only %}
+  {% for field in form.hidden_fields %}{{ field }}{{ field.errors }}{% endfor %}
+  <div class="form-grid">{% for field in form.visible_fields %}{% include "ui/field.html" with field=field variant=field.name required_hint=True only %}{% endfor %}</div>
+  <div class="ui-form-actions"><a class="btn btn-outline-secondary" href="{% url app_name|add:'_detail' document.pk %}">Cancel</a><button class="btn btn-primary" type="submit"><i class="bi bi-envelope" aria-hidden="true"></i> Send email with PDF</button></div>
+</form>
+{% endblock %}

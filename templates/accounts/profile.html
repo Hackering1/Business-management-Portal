@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}My account{% endblock %}
+{% block content %}
+<div class="page-heading">
+  {% include "ui/page_title.html" with title="My account" description="Your sign-in identity and workspace access." only %}
+  <a class="btn btn-primary" href="{% url 'account_password_change' %}"><i class="bi bi-key" aria-hidden="true"></i> Change password</a>
+</div>
+<div class="detail-columns">
+  <section class="panel-card" aria-labelledby="account-details">
+    <div class="panel-head"><h2 id="account-details">Account details</h2></div>
+    <div class="record-identity" style="margin-bottom:20px"><span class="avatar" aria-hidden="true" style="width:52px;height:52px;font-size:20px">{{ user.full_name|default:user.username|slice:":1"|upper }}</span><div><strong style="font-size:1.1rem">{{ user.full_name|default:user.username }}</strong><span class="record-subtitle">{% if user.is_platform_admin %}Platform administrator{% else %}Workspace user{% endif %}</span></div></div>
+    <dl class="profile-grid">
+      <div><dt>Full name</dt><dd>{{ user.full_name|default:"—" }}</dd></div>
+      <div><dt>Username</dt><dd>{{ user.username }}</dd></div>
+      <div class="profile-wide"><dt>Email</dt><dd>{{ user.email }}</dd></div>
+      <div><dt>Last sign-in</dt><dd>{{ user.last_login|date:"d M Y, H:i"|default:"—" }}</dd></div>
+      <div><dt>Member since</dt><dd>{{ user.date_joined|date:"d M Y" }}</dd></div>
+    </dl>
+  </section>
+  <section class="panel-card" aria-labelledby="account-workspaces">
+    <div class="panel-head"><div><h2 id="account-workspaces">Workspace access</h2><p>Companies where you have an active membership.</p></div></div>
+    {% if memberships %}
+      <table class="mini-table"><tbody>
+      {% for membership in memberships %}<tr><td><strong>{{ membership.company.name }}</strong></td><td>{{ membership.get_role_display }}</td></tr>{% endfor %}
+      </tbody></table>
+    {% else %}
+      {% include "ui/empty.html" with title="No workspace memberships" icon="buildings" only %}
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

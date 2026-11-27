@@ -1,0 +1,7 @@
+<div class="ui-filter-label">
+  <label class="visually-hidden" for="filter-{{ name }}">{{ label }}</label>
+  <select class="form-select" id="filter-{{ name }}" name="{{ name }}">
+    <option value="">{{ any_label }}</option>
+    {% for value, option_label in options %}<option value="{{ value }}"{% if selected == value %} selected{% endif %}>{{ option_label }}</option>{% endfor %}
+  </select>
+</div>

@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Preview {{ document.document_number }}{% endblock %}
+{% block content %}
+<nav class="page-crumb" aria-label="Breadcrumb"><a href="{% url app_name|add:'_detail' document.pk %}">Document details</a><i class="bi bi-chevron-right" aria-hidden="true"></i><span aria-current="page">Preview</span></nav>
+<div class="page-heading">
+  {% include "ui/page_title.html" with title="Document preview" description="Saved document values" only %}
+  <div class="ui-toolbar">
+    <a class="btn btn-outline-secondary" href="{% url app_name|add:'_detail' document.pk %}"><i class="bi bi-arrow-left" aria-hidden="true"></i> Back</a>
+    <a class="btn btn-outline-secondary" href="{% url 'document_inline_pdf' app_name document.pk %}" target="_blank" rel="noopener">Open PDF<span class="visually-hidden"> (new tab)</span></a>
+    {% include "documents/email_action.html" %}
+    <form method="post" action="{% url 'document_download' app_name document.pk %}">{% csrf_token %}<button class="btn btn-primary" type="submit"><i class="bi bi-download" aria-hidden="true"></i> Download PDF</button></form>
+  </div>
+</div>
+<article class="panel-card document-paper" aria-label="Saved document">
+  <header class="paper-header">
+    <div>
+      <h2>{{ document.company.legal_name|default:document.company.name }}</h2>
+      {% if document.company.address %}<p>{{ document.company.address|linebreaksbr }}</p>{% endif %}
+      {% if document.company.gstin %}<p>GSTIN {{ document.company.gstin }}</p>{% endif %}
+    </div>
+    <div class="paper-meta">
+      <h3 class="paper-kind">{% if app_name == "quotation" %}Quotation{% elif app_name == "purchase_order" %}Purchase order{% else %}Tax invoice{% endif %}</h3>
+      <dl>
+        <div><dt>Document no.</dt><dd><strong>{{ document.document_number }}</strong></dd></div>
+        <div><dt>Date</dt><dd>{{ document.document_date|date:"d M Y" }}</dd></div>
+        {% if document.due_date %}<div><dt>Due date</dt><dd>{{ document.due_date|date:"d M Y" }}</dd></div>{% endif %}
+        {% if document.valid_until %}<div><dt>Valid until</dt><dd>{{ document.valid_until|date:"d M Y" }}</dd></div>{% endif %}
+        {% if document.expected_delivery_date %}<div><dt>Expected delivery</dt><dd>{{ document.expected_delivery_date|date:"d M Y" }}</dd></div>{% endif %}
+      </dl>
+      {% include "ui/status.html" with status=document.status label=document.get_status_display only %}
+    </div>
+  </header>
+  <div class="paper-address">
+    {% if app_name == "purchase_order" %}
+      <h3>Vendor</h3><strong>{{ document.vendor.name }}</strong>
+      {% if document.vendor.address %}<p>{{ document.vendor.address|linebreaksbr }}</p>{% endif %}
+    {% else %}
+      <h3>Bill to</h3><strong>{{ document.client.name }}</strong>
+      {% if document.client.address %}<p>{{ document.client.address|linebreaksbr }}</p>{% endif %}
+    {% endif %}
+  </div>
+  {% include "documents/saved_items.html" with document=document paper=True only %}
+  {% include "documents/totals.html" with document=document only %}
+  {% if document.terms or document.notes %}
+    <section class="paper-terms">
+      {% if document.terms %}<h3>Terms and conditions</h3>{{ document.terms|linebreaks }}{% endif %}
+      {% if document.notes %}<h3>Notes</h3>{{ document.notes|linebreaks }}{% endif %}
+    </section>
+  {% endif %}
+  <div class="paper-signatory">Authorized signatory</div>
+</article>
+{% endblock %}

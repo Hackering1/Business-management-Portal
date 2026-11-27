@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}{{ record_type }}{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div class="ui-title"><h1>{{ record_type }}</h1><p>{% if record_type == "Invoices" %}Track issued invoices, payments and outstanding balances.{% elif record_type == "Quotations" %}Prepare proposals and follow their approval status.{% else %}Track supplier orders from draft to acknowledgement.{% endif %}</p></div>
+  <a class="btn btn-primary heading-action" href="{% url create_url %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Create {{ record_type|slice:":-1"|lower }}</a>
+</div>
+<section class="panel-card table-panel" aria-label="{{ record_type }} register">
+  <div class="panel-head"><h2>{{ record_type }} register</h2></div>
+  <form method="get" class="filter-bar" role="search" aria-label="Find documents">
+    {% include "ui/search.html" with query=query label="Search documents" placeholder="Document number or party" only %}
+    {% include "ui/filter_select.html" with name="status" label="Document status" any_label="All statuses" options=statuses selected=status_filter only %}
+    {% if record_type == "Invoices" %}
+      <label class="erp-filter-option"><input type="checkbox" name="attention" value="overdue"{% if overdue %} checked{% endif %}> Overdue balances</label>
+    {% endif %}
+    <button class="btn btn-outline-secondary" type="submit">Filter</button>
+    {% if query or status_filter or overdue %}<a class="btn btn-link" href="{% url request.resolver_match.url_name %}">Clear</a>{% endif %}
+  </form>
+  <div class="table-responsive" tabindex="0" role="region" aria-label="{{ record_type }} results">
+    <table class="table align-middle ui-register ui-stack-table" role="table">
+      <thead role="rowgroup"><tr role="row"><th scope="col">Document</th><th scope="col">{{ party_label }}</th><th scope="col">Date</th><th class="ui-money" scope="col">Total (INR)</th><th scope="col">Status</th>{% if record_type == "Invoices" %}<th scope="col">Payment</th><th scope="col" class="ui-money">Outstanding</th>{% endif %}<th scope="col" class="text-end">Actions</th></tr></thead>
+      <tbody role="rowgroup">
+      {% for item in page_obj %}
+        <tr role="row">
+          <td role="cell" class="ui-row-title"><a class="record-link" href="{% url detail_url item.pk %}">{{ item.document_number }}</a></td>
+          <td role="cell" data-label="{{ party_label }}">{% if party_field == "client" %}{{ item.client.name }}{% else %}{{ item.vendor.name }}{% endif %}</td>
+          <td role="cell" data-label="Date">{{ item.document_date|date:"d M Y" }}</td><td role="cell" class="ui-money" data-label="Total">₹ {{ item.grand_total|floatformat:"2g" }}</td>
+          <td role="cell" data-label="Status">{% include "ui/status.html" with status=item.status label=item.get_status_display only %}</td>
+          {% if record_type == "Invoices" %}<td role="cell" data-label="Payment">{{ item.payment_status }}</td><td role="cell" class="ui-money" data-label="Outstanding">₹ {{ item.outstanding_amount|floatformat:"2g" }}</td>{% endif %}
+          <td role="cell"><div class="ui-list-actions"><a class="btn btn-sm btn-outline-secondary" href="{% url detail_url item.pk %}" aria-label="Open {{ item.document_number }}">Open</a></div></td>
+        </tr>
+      {% empty %}<tr role="row"><td role="cell" class="row-empty" colspan="{% if record_type == 'Invoices' %}8{% else %}6{% endif %}">{% if query or status_filter or overdue %}{% include "ui/empty.html" with title="No matching documents" description="Try another search or status." icon="search" only %}{% else %}<div class="ui-empty">
+        <span class="ui-empty-icon" aria-hidden="true"><i class="bi bi-file-earmark-text"></i></span>
+        <strong>No {{ record_type|lower }} yet</strong>
+        <p>{% if party_field == "client" %}Choose a client and add line items to save your first draft.{% else %}Choose a vendor and add line items to save your first draft.{% endif %}</p>
+        <div class="ui-toolbar justify-content-center">
+          <a class="btn btn-primary" href="{% url create_url %}">Create {{ record_type|slice:":-1"|lower }}</a>
+          {% if active_membership.role == "ADMIN" or active_membership.role == "MANAGER" %}
+            {% if party_field == "client" %}<a class="btn btn-outline-secondary" href="{% url 'client_create' %}">Add client</a>
+            {% else %}<a class="btn btn-outline-secondary" href="{% url 'vendor_create' %}">Add vendor</a>{% endif %}
+          {% endif %}
+        </div>
+      </div>{% endif %}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "ui/pager.html" with page=page_obj label="Document pages" %}
+</section>
+{% endblock %}

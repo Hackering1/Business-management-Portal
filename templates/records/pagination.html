@@ -1,0 +1,7 @@
+{% if page.has_other_pages %}
+<nav aria-label="Pagination" class="page-controls">
+  {% if page.previous_query %}<a class="btn btn-sm btn-outline-secondary" href="?{{ page.previous_query }}">Previous</a>{% endif %}
+  <span aria-current="page">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+  {% if page.next_query %}<a class="btn btn-sm btn-outline-secondary" href="?{{ page.next_query }}">Next</a>{% endif %}
+</nav>
+{% endif %}

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Access denied{% endblock %}
+{% block content %}
+<header class="page-heading">{% include "ui/page_title.html" with title="You don’t have access to this page" description="Ask your company administrator to review your workspace role if you need access." only %}</header>
+<a class="btn btn-primary" href="{% url 'home' %}">Return to your home page</a>
+{% endblock %}
+{% block auth_content %}
+<main class="account-recovery"><div class="narrow-wrap panel-card"><h1>Access denied</h1><p>Sign in to see the areas available to your account.</p><a class="btn btn-primary" href="{% url 'login' %}">Sign in</a></div></main>
+{% endblock %}

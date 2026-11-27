@@ -1,0 +1,11 @@
+{% if company.status == "PENDING" or company.status == "SUSPENDED" %}
+<form method="post" action="{% url 'company_activate' company.pk %}" data-progress>
+  {% csrf_token %}
+  <button class="btn btn-sm btn-outline-primary" type="submit">{% if company.status == "PENDING" %}Approve &amp; activate{% else %}Reactivate{% endif %}</button>
+</form>
+{% elif company.status == "ACTIVE" %}
+<form method="post" action="{% url 'company_suspend' company.pk %}" data-progress data-confirm-label="Suspend workspace" data-confirm="Suspend this workspace? Its members will lose access until it is reactivated.">
+  {% csrf_token %}
+  <button class="btn btn-sm btn-outline-danger" type="submit">Suspend</button>
+</form>
+{% endif %}

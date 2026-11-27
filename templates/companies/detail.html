@@ -1,0 +1,59 @@
+{% extends platform_base %}
+{% block title %}{{ company.name }}<section class="panel-card mt-3">
+  <div class="panel-head"><h2 class="text-danger">Danger zone</h2></div>
+  <p>Permanent deletion removes company records. Suspend an active company first.</p>
+  <a class="btn btn-outline-danger" href="{% url 'company_permanent_delete' company.pk %}">Permanently delete company</a>
+</section>
+{% endblock %}
+{% block content %}
+<nav class="page-crumb" aria-label="Breadcrumb"><a href="{% url 'company_admin_list' %}">Companies</a><span aria-hidden="true">/</span><span aria-current="page">Company details</span></nav>
+<div class="page-heading">
+  <div class="ui-company-heading">{% include "ui/page_title.html" with title=company.name %}{% include "companies/status.html" %}</div>
+  <div class="ui-toolbar">
+    {% if company.status == "ACTIVE" %}<a class="btn btn-outline-primary" href="{% url 'platform_workspace_access' %}">Open company workspace</a>{% endif %}
+    {% include "companies/lifecycle_actions.html" %}
+  </div>
+</div>
+<div class="detail-columns">
+  <section class="panel-card" aria-labelledby="profile-title">
+    <div class="panel-head"><h2 id="profile-title">Company profile</h2></div>
+    <dl class="profile-grid">
+      <div><dt>Legal name</dt><dd>{{ company.legal_name|default:"—" }}</dd></div>
+      <div><dt>Contact email</dt><dd>{{ company.email|default:"—" }}</dd></div>
+      <div><dt>Phone</dt><dd>{{ company.phone|default:"—" }}</dd></div>
+      <div><dt>GSTIN</dt><dd>{{ company.gstin|default:"—" }}</dd></div>
+      <div><dt>Registered state</dt><dd>{{ company.get_state_code_display|default:"—" }}</dd></div>
+      <div><dt>Created</dt><dd>{{ company.created_at|date:"d M Y" }}</dd></div>
+      <div class="profile-wide"><dt>Address</dt><dd>{{ company.address|default:"—"|linebreaksbr }}</dd></div>
+    </dl>
+  </section>
+  <section class="panel-card" aria-labelledby="lifecycle-title">
+    <div class="panel-head"><h2 id="lifecycle-title">Lifecycle history</h2></div>
+    <ol class="timeline">
+      {% for event in lifecycle %}
+      <li><strong>{{ event.description }}</strong><span>{{ event.created_at|date:"d M Y, H:i" }}{% if event.actor %} · {{ event.actor }}{% endif %}</span></li>
+      {% empty %}<li class="timeline-empty">No lifecycle events have been recorded.</li>{% endfor %}
+    </ol>
+  </section>
+</div>
+<section class="panel-card table-panel" aria-labelledby="onboarding-title">
+  <div class="panel-head"><div><h2 id="onboarding-title">Workspace memberships</h2><p>{{ members.paginator.count }} member{{ members.paginator.count|pluralize }} · Roles and invitations are managed in the company workspace.</p></div></div>
+  <div class="table-responsive">
+    <table class="table align-middle ui-register ui-stack-table" role="table">
+      <thead><tr><th scope="col">Member</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col">Membership</th></tr></thead>
+      <tbody>
+      {% for member in members %}
+        <tr><td><strong>{{ member.user.full_name|default:member.user.username }}</strong></td><td data-label="Email">{{ member.user.email }}</td><td data-label="Role">{{ member.get_role_display }}</td>
+        <td data-label="Membership">{% if member.is_active and member.user.is_active %}<span class="status-pill" data-status="active">Active</span>{% elif member.is_active %}<span class="status-pill" data-status="pending">Account disabled</span>{% else %}<span class="status-pill" data-status="suspended">Revoked</span>{% endif %}{% if member.role == 'ADMIN' and member.is_active and member.user.is_active and not member.user.is_platform_admin and not member.user.is_superuser and not member.user.is_staff %}<div><a class="btn btn-outline-secondary btn-sm" href="{% url 'company_admin_password' company.pk member.pk %}">Set / reset password</a></div>{% endif %}</td></tr>
+      {% empty %}<tr><td colspan="4" class="empty-state"><strong>No memberships yet</strong></td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "ui/pager.html" with page=members label="Membership pages" %}
+</section>
+<section class="panel-card mt-3">
+  <div class="panel-head"><h2 class="text-danger">Danger zone</h2></div>
+  <p>Permanent deletion removes company records. Suspend an active company first.</p>
+  <a class="btn btn-outline-danger" href="{% url 'company_permanent_delete' company.pk %}">Permanently delete company</a>
+</section>
+{% endblock %}

@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Team members{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div class="ui-title"><h1>Team members</h1><p>Manage workspace access and roles for {{ active_company.name }}.</p></div>
+  <a class="btn btn-primary" href="{% url 'company_team_invite' %}"><i class="bi bi-person-plus" aria-hidden="true"></i> Add member</a>
+</header>
+<details class="panel-card erp-role-note">
+  <summary>Workspace role guide</summary>
+  <dl>
+    <div><dt>Company Admin</dt><dd>Manages the team and company settings, and can finalize documents and record payments.</dd></div>
+    <div><dt>Manager</dt><dd>Manages company business records and settings, finalizes documents and records payments.</dd></div>
+    <div><dt>Staff</dt><dd>Works with permitted records and drafts. Financial document access is limited to their own records.</dd></div>
+  </dl>
+</details>
+<section class="panel-card table-panel" aria-label="Workspace members">
+  <div class="table-responsive" tabindex="0" role="region" aria-label="Team members table">
+    <table class="table align-middle ui-register ui-stack-table" role="table">
+      <thead><tr><th scope="col">Member</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
+      <tbody>
+      {% for membership in members %}
+        <tr>
+          <td class="ui-row-title"><div class="record-identity"><span class="record-avatar" aria-hidden="true">{{ membership.user.full_name|default:membership.user.username|slice:":1"|upper }}</span>{{ membership.user.full_name|default:membership.user.username }}</div></td>
+          <td data-label="Email">{{ membership.user.email }}</td>
+          <td data-label="Role"><form method="post" action="{% url 'company_team_change_role' membership.pk %}" data-progress class="team-role-form">
+            {% csrf_token %}
+            <select class="form-select form-select-sm" name="role" aria-label="Role for {{ membership.user.email }}">
+              {% for value,label in role_choices %}<option value="{{ value }}"{% if membership.role == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+            <button class="btn btn-sm btn-outline-primary" type="submit">Update</button>
+          </form></td>
+          <td data-label="Status">{% if membership.is_active %}{% include "ui/status.html" with status="active" label="Active" %}{% else %}{% include "ui/status.html" with status="suspended" label="Revoked" %}{% endif %}</td>
+          <td>{% if membership.is_active %}<form method="post" action="{% url 'company_team_revoke' membership.pk %}" data-progress data-confirm-label="Revoke access" data-confirm="Revoke this member’s access?">
+            {% csrf_token %}<button class="btn btn-sm btn-outline-danger" type="submit">Revoke access</button>
+          </form>{% endif %}</td>
+        </tr>
+      {% empty %}<tr><td colspan="5" class="row-empty">{% include "ui/empty.html" with title="No members found" icon="people" %}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="table-note">Keep at least one active company administrator. Revoked members retain their account and any access they have to other companies.</p>
+</section>
+{% endblock %}

@@ -1,0 +1,135 @@
+# BizSuite
+
+BizSuite is a Django business management portal for multiple companies. Platform administrators approve, suspend, and reactivate companies. Company workspaces include clients, vendors, enquiries, quotations, purchase orders, invoices, payments, reports, settings, team management, and audit history.
+
+This release retains the Phase 7 Invoice Template source and its committed PostgreSQL migrations. A new migration adds nullable document-email submission tracking. Earlier audit notes are retained in `AUDIT_FIXES.md` and `BizSuite_Phase6_Security_Enhancements_Report.md`.
+
+## Windows setup in VS Code
+
+Install and start Docker Desktop using Linux containers. The Docker Desktop CLI needs Docker Compose v2. Install Python 3.12 if you intend to use the native environment or the PowerShell recovery wrappers. Open the extracted `BizSuite` directory in VS Code and run the following in a PowerShell terminal.
+
+### Create local configuration
+
+```powershell
+Set-Location 'C:\Projects\BizSuite'
+docker compose version
+
+function New-BizSuiteLocalSecret {
+    $Bytes = New-Object byte[] 48
+    $Random = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try {
+        $Random.GetBytes($Bytes)
+        -join ($Bytes | ForEach-Object { $_.ToString('x2') })
+    } finally {
+        $Random.Dispose()
+    }
+}
+
+if (-not (Test-Path .env.local)) {
+    @(
+        "SECRET_KEY=$(New-BizSuiteLocalSecret)"
+        "DB_PASSWORD=$(New-BizSuiteLocalSecret)"
+        'DB_NAME=bizsuite_local'
+        'DB_USER=bizsuite_local'
+    ) | Set-Content -Encoding ascii .env.local
+}
+```
+
+Keep the generated file local. Retain its database password while you retain the corresponding PostgreSQL volume. The local Compose file fixes the database, Redis, and SMTP destinations to its own service names. Only the portal and captured-mail UI are published, both on loopback.
+
+### Install, migrate, start, and test
+
+```powershell
+docker compose --env-file .env.local -f compose.local.yml build
+docker compose --env-file .env.local -f compose.local.yml up -d --wait db cache mail
+docker compose --env-file .env.local -f compose.local.yml run --rm --no-deps web python manage.py migrate --noinput
+docker compose --env-file .env.local -f compose.local.yml run --rm --no-deps web python manage.py createsuperuser
+docker compose --env-file .env.local -f compose.local.yml up -d web
+
+docker compose --env-file .env.local -f compose.local.yml exec web python manage.py check
+docker compose --env-file .env.local -f compose.local.yml exec web python manage.py makemigrations --check --dry-run
+docker compose --env-file .env.local -f compose.local.yml run --rm --no-deps -e BIZSUITE_MEDIA_ROOT=/tmp/bizsuite-test-media -e REDIS_URL=redis://cache:6379/13 web python manage.py test --verbosity 2
+```
+
+Open the portal at <http://127.0.0.1:18000/>. With the platform account, create a pending company and approve it. Open Mailpit at <http://127.0.0.1:18025/> to complete the company administrator's password setup. Sign in as that user, select the company, and use Team Management to add other workspace users. Company administrators can switch between their active memberships. The limited platform Django administration is at <http://127.0.0.1:18000/django-admin/>.
+
+The test runner uses a separate PostgreSQL test database and the command uses isolated media and Redis. The local database user has test database creation privileges. Concurrent suites should use separate Compose project/database names and Redis databases. To stop the local services while retaining the data, run the following.
+
+```powershell
+docker compose --env-file .env.local -f compose.local.yml stop
+```
+
+### Optional native Python diagnostics
+
+For direct Django diagnostics in VS Code, use `py -3.12 -m venv .venv` and `.\.venv\Scripts\python.exe -m pip install -r requirements.lock`. Point `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` at a dedicated native local PostgreSQL instance, and configure a local Redis and SMTP endpoint. For a browser run, set `DEBUG=True` and a local `SECRET_KEY`, then execute `manage.py migrate`, `manage.py collectstatic --noinput`, and `manage.py runserver 127.0.0.1:8000` with that interpreter. The standard Compose path above includes all three services and isolates them from host defaults.
+
+## Business behavior
+
+- Existing invoice links remain in the database. New quotation links come from converting an accepted quotation. An issued quotation can be accepted through its validity date. Already accepted quotations remain convertible.
+- Repeating the same payment form submission and payload returns the original payment. Separate payments can share a reference. Use the issued invoice's payment history to reconcile distinct submissions against the settlement record.
+- Email history distinguishes pending, submitted, failed, and delivery unconfirmed. Submitted means the provider accepted the request. If delivery is pending or unconfirmed, check the provider before intentionally opening a new email form and submitting again. The same form submission cannot send twice.
+- Suspension blocks the tenant workspace on subsequent requests. Reactivation restores eligibility for active memberships. A tenant user's disabled global account stays disabled across reactivation.
+- Finalized PDFs are retained as issued. Use the authenticated document action to download them. Run `python manage.py check_document_storage` for a read-only count of missing or unreferenced PDFs.
+
+## Backup and recovery rehearsal
+
+For the bundled database, schedule a write-free window. Stop the web and proxy services and ensure any other writers are stopped. The recovery script refuses to run while those services are started. It writes PostgreSQL and media archives with a SHA-256 manifest. Keep verified backups outside the application host with restricted access.
+
+```powershell
+$env:COMPOSE_FILE = 'compose.local.yml'
+$env:COMPOSE_ENV_FILES = '.env.local'
+docker compose stop web
+.\scripts\backup_postgres.ps1 -BackupDirectory 'C:\BizSuiteBackups'
+docker compose up -d web
+```
+
+Rehearse restores in a **fresh Compose project** with its own blank PostgreSQL database and blank media volume. Build the web image, start its database only, and invoke `.\scripts\restore_postgres.ps1 -DatabaseBackup <database.dump> -MediaBackup <media.tar.gz>` from that project's environment. Type the specified fresh database name when prompted. The script refuses populated targets and uses a single transaction for the database import. If the media stage fails after the import, use a new empty rehearsal target for the next attempt. Verify migrations, representative financial records and `check_document_storage` before reopening access. The Bash wrappers use the same implementation.
+
+## Final private PostgreSQL integration
+
+Use a separate production configuration and approval. Start with a staging restore or synthetic legacy-shaped PostgreSQL dataset and compare applied migration history, tenant relationships, case-normalized user emails, invoice/payment totals, and PDF references. A case-insensitive identity conflict needs explicit resolution before applying the account uniqueness migration. Take a coordinated backup of the private database and document storage, schedule a maintenance window, and define the pre-cutover restore point and who can authorize rollback.
+
+Configure production secrets exclusively in the approved secret store or deployment environment. Set `DEBUG=False`, the exact host and CSRF origins, and the trusted HTTPS proxy configuration. Set `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` for the approved database. For remote PostgreSQL, set `DB_SSLMODE=verify-full` and provide the trusted CA via `DB_SSLROOTCERT` or the PostgreSQL client's trusted default. Mount the CA read-only when using containers. Restrict direct access to the application server, configure shared Redis, and use an approved SMTP or Microsoft Graph mailbox. For Graph, set `EMAIL_BACKEND=config.email_backend.GraphEmailBackend`, the Graph tenant/client/secret/sender variables, and a `DEFAULT_FROM_EMAIL` matching the approved sender. Grant only the required mailbox access.
+
+Once authorized, confirm the configured database identity and backup before applying changes. Run `manage.py check --deploy`, inspect `showmigrations` and `migrate --plan`, then run `migrate --noinput` during the maintenance window. Verify sign-in, workspace selection, document downloads, payments, reporting, email submission, and media reconciliation. Reopen access after validation. With an external database, use its approved backup/restore procedure and coordinate that snapshot with the same document media. The bundled recovery scripts target the Compose database service.
+
+## Release packaging
+
+Run `py -3.12 scripts/package_source.py C:\Builds\BizSuite-source.zip` to produce a new source archive. Packaging excludes local environment files, virtual environments, generated media, database dumps, and application caches. The archive command refuses to overwrite an existing file.
+
+## TechNext ERP release
+
+Platform accounts open **Platform overview**. Use **Companies** for approval,
+suspension, company contact details and membership review. Open **Company
+workspace**, choose an active company, and sign in with an account that belongs
+to it. Platform-only accounts continue to use the separate administration area.
+
+Company users land on their dashboard once an authorized workspace is selected.
+Use **Search records** to find records in that workspace, **Documents** to reach
+all document registers, and **Switch workspace** to choose another authorized
+company. Staff retain their existing record visibility and action limits.
+
+## Upgrade an existing local installation
+
+Start Docker Desktop and open the existing `BizSuite` folder in VS Code. This
+folder contains `manage.py`, `compose.local.yml`, and the current `.env.local`.
+Extract the new release to a separate staging directory before copying its
+source over the existing project. The archive contains a top-level `BizSuite`
+directory and excludes local secrets, uploaded files, company logos, and data.
+
+```powershell
+$zip = Join-Path $env:USERPROFILE 'Downloads\TechNext_BizSuite_ERP_Release.zip'
+$stage = Join-Path ([IO.Path]::GetTempPath()) ('BizSuite-ERP-' + [guid]::NewGuid().ToString('N'))
+Expand-Archive -LiteralPath $zip -DestinationPath $stage
+Get-ChildItem -LiteralPath (Join-Path $stage 'BizSuite') -Force |
+    Copy-Item -Destination (Get-Location).Path -Recurse -Force
+docker compose --env-file .env.local -f compose.local.yml up -d --build web
+```
+
+Open <http://127.0.0.1:18000/>. This release adds no migrations. For a fresh,
+empty installation, follow the Windows setup section above to create local
+configuration, run the existing migrations, and create a platform user.
+
+See [architecture and impact](docs/transformation/ARCHITECTURE_AND_IMPACT.md),
+[workflows and routes](docs/transformation/WORKFLOWS_AND_ROUTES.md), and
+[verification](docs/transformation/VERIFICATION.md) for evidence and screenshots.

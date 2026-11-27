@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Documents{% endblock %}
+{% block content %}
+<header class="page-heading">
+  {% include "ui/page_title.html" with title="Documents" description="Open a register or create a quotation, purchase order or invoice." only %}
+</header>
+<section class="erp-register-grid ui-section" aria-label="Document registers">
+  {% for register in registers %}
+  <article class="panel-card erp-register-card">
+    <span class="metric-icon" aria-hidden="true"><i class="bi bi-{{ register.icon }}"></i></span>
+    <div><h2>{{ register.label }}</h2><p>{{ register.count }} record{{ register.count|pluralize }}</p></div>
+    <div class="ui-toolbar">
+      <a href="{{ register.register_href }}" class="btn btn-outline-secondary btn-sm">View {{ register.label|lower }}</a>
+      <a href="{{ register.create_href }}" class="btn btn-primary btn-sm">New {{ register.label|slice:":-1"|lower }}</a>
+    </div>
+  </article>
+  {% endfor %}
+</section>
+<section class="panel-card table-panel" aria-labelledby="recent-documents">
+  <div class="panel-head"><h2 id="recent-documents">Recently updated</h2></div>
+  {% if recent %}
+  <div class="table-responsive" role="region" tabindex="0" aria-label="Recent documents">
+    <table class="table ui-register ui-stack-table" role="table">
+      <thead><tr><th scope="col">Document</th><th scope="col">Type</th><th scope="col">Client or vendor</th><th scope="col">Status</th><th scope="col">Updated</th></tr></thead>
+      <tbody>
+      {% for item in recent %}
+        <tr><td><a class="record-link" href="{{ item.href }}">{{ item.record.document_number }}</a></td>
+          <td data-label="Type">{{ item.label }}</td><td data-label="Client or vendor">{{ item.party.name }}</td>
+          <td data-label="Status">{% include "ui/status.html" with status=item.record.status label=item.record.get_status_display only %}</td>
+          <td data-label="Updated">{{ item.record.updated_at|date:"d M Y, H:i" }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  {% include "ui/empty.html" with title="No documents yet" description="Create your first draft using the actions above." icon="folder2-open" only %}
+  {% endif %}
+</section>
+{% endblock %}

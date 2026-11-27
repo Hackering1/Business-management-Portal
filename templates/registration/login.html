@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Sign in{% endblock %}
+{% block auth_content %}
+<main class="login-page">
+  <div class="login-visual">
+    <div class="login-brand">TechNext</div>
+    <div class="visual-copy">
+      <h2>Business operations in one workspace</h2>
+      <ul class="signin-capabilities">
+        <li><i class="bi bi-inbox" aria-hidden="true"></i> Enquiries and sales</li>
+        <li><i class="bi bi-bag-check" aria-hidden="true"></i> Purchasing</li>
+        <li><i class="bi bi-receipt" aria-hidden="true"></i> Billing and receivables</li>
+      </ul>
+    </div>
+  </div>
+  <div class="login-panel">
+    <div class="login-card">
+      {% if has_brand_wordmark %}<img class="img-fluid mb-3" src="{% static 'branding/technext-wordmark.png' %}" width="220" alt="">{% endif %}
+      <h1>{% if workspace_signin %}Sign in to your company workspace{% else %}Sign in to TechNext{% endif %}</h1>
+      <p class="text-secondary mb-3">{% if workspace_signin %}Use your company account to open its dashboard.{% else %}Enter your work email or username to continue.{% endif %}</p>
+      {% if form.throttled %}
+        <p class="alert alert-warning ui-error-summary" role="alert" tabindex="-1">Too many unsuccessful sign-in attempts. Please wait 15 minutes before trying again.</p>
+      {% elif form.errors %}
+        <p class="alert alert-danger ui-error-summary" role="alert" tabindex="-1">Invalid username/email or password.</p>
+      {% endif %}
+      <form method="post" data-progress class="account-stack">
+        {% csrf_token %}
+        {% include "ui/field.html" with field=form.username label="Email or username" %}
+        {% include "ui/field.html" with field=form.password %}
+        <div class="text-end mb-3"><a class="small" href="{% url 'password_reset' %}">Forgot password?</a></div>
+        <input type="hidden" name="next" value="{{ next }}">
+        <button type="submit" class="btn btn-primary w-100">Sign in</button>
+      </form>
+    </div>
+  </div>
+</main>
+{% endblock %}

@@ -1,0 +1,19 @@
+<fieldset class="line-item-row" data-line-item>
+  <legend>Item <span data-line-number>{{ number }}</span></legend>
+  {% for hidden in item_form.hidden_fields %}{{ hidden }}{{ hidden.errors }}{% endfor %}
+  {% include "ui/form_errors.html" with form=item_form only %}
+  <div class="line-fields">
+    {% include "ui/field.html" with field=item_form.description variant="description" label="Description" only %}
+    {% include "ui/field.html" with field=item_form.hsn_sac variant="hsn" label="HSN/SAC" only %}
+    {% include "ui/field.html" with field=item_form.quantity variant="quantity" label="Quantity" only %}
+    {% include "ui/field.html" with field=item_form.unit variant="unit" label="Unit" only %}
+    {% include "ui/field.html" with field=item_form.unit_price variant="rate" label="Unit price (₹)" only %}
+    {% include "ui/field.html" with field=item_form.discount_percent variant="discount" label="Discount %" only %}
+    {% include "ui/field.html" with field=item_form.gst_rate variant="tax" label="GST %" only %}
+  </div>
+  <div class="line-delete">
+    <label for="{{ item_form.DELETE.id_for_label }}">{{ item_form.DELETE }} <span>Remove item <span class="visually-hidden" data-line-number>{{ number }}</span></span></label>
+    <span class="line-removed-message">Marked for removal when this draft is saved. Uncheck to keep it.</span>
+    {{ item_form.DELETE.errors }}
+  </div>
+</fieldset>

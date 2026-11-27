@@ -1,0 +1,129 @@
+from django.conf import settings
+from django.db import IntegrityError, models, transaction
+from django.utils.text import slugify
+from .constants import INDIAN_STATE_CHOICES
+
+class Company(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending approval"
+        ACTIVE = "ACTIVE", "Active"
+        SUSPENDED = "SUSPENDED", "Suspended"
+    name = models.CharField(max_length=200)
+    legal_name = models.CharField(max_length=250, blank=True)
+    slug = models.SlugField(max_length=220, unique=True, blank=True)
+    email = models.EmailField(blank=True)
+    phone = models.CharField(max_length=30, blank=True)
+    gstin = models.CharField(max_length=15, blank=True)
+    state_code = models.CharField(max_length=2, choices=INDIAN_STATE_CHOICES, blank=True, default="", help_text="Indian GST state code used to determine intra-state or inter-state tax.")
+    address = models.TextField(blank=True)
+    logo = models.ImageField(upload_to="company_logos/", blank=True)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def save(self, *args, **kwargs):
+        if self.slug:
+            return super().save(*args, **kwargs)
+        base = slugify(self.name)[:190] or "company"
+        for attempt in range(5):
+            slug, suffix = base, 1
+            while Company.objects.filter(slug=slug).exclude(pk=self.pk).exists():
+                suffix += 1
+                slug = f"{base}-{suffix}"
+            self.slug = slug
+            try:
+                with transaction.atomic():
+                    return super().save(*args, **kwargs)
+            except IntegrityError as exc:
+                constraint = getattr(getattr(exc.__cause__, "diag", None), "constraint_name", "")
+                if constraint != "companies_company_slug_key" or attempt == 4:
+                    raise
+                self.slug = ""
+
+    def __str__(self):
+        return self.name
+
+class Membership(models.Model):
+    class Role(models.TextChoices):
+        ADMIN = "ADMIN", "Company Admin"
+        MANAGER = "MANAGER", "Manager"
+        STAFF = "STAFF", "Staff"
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="memberships")
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="memberships")
+    role = models.CharField(max_length=10, choices=Role.choices, default=Role.STAFF)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "company"], name="unique_user_company_membership")]
+
+    def __str__(self):
+        return f"{self.user} - {self.company} ({self.role})"
+
+
+class CompanyOwnedModel(models.Model):
+    """Abstract base for business records that must belong to exactly one company.
+
+    Future client/vendor/document models should inherit from this model.
+    Always scope reads and writes by request.active_company in their views/services.
+    """
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="%(app_label)s_%(class)s_records")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        abstract = True
+
+
+class CompanyDocumentSettings(models.Model):
+    """Company-scoped document presentation, defaults and numbering preferences."""
+    class TemplateStyle(models.TextChoices):
+        STANDARD = "STANDARD", "Standard"
+        COMPACT = "COMPACT", "Compact"
+
+    company = models.OneToOneField(Company, on_delete=models.CASCADE, related_name="document_settings")
+    quotation_prefix = models.CharField(max_length=12, default="QT")
+    purchase_order_prefix = models.CharField(max_length=12, default="PO")
+    invoice_prefix = models.CharField(max_length=12, default="INV")
+    number_padding = models.PositiveSmallIntegerField(default=6)
+    template_style = models.CharField(max_length=12, choices=TemplateStyle.choices, default=TemplateStyle.STANDARD)
+    accent_color = models.CharField(max_length=7, default="#172B4D", help_text="Hex color, for example #172B4D")
+    show_logo = models.BooleanField(default=True)
+    show_hsn_sac = models.BooleanField(default=True)
+    show_gst_breakdown = models.BooleanField(default=True)
+    footer_text = models.CharField(max_length=500, blank=True)
+    quotation_default_terms = models.TextField(blank=True)
+    purchase_order_default_terms = models.TextField(blank=True)
+    invoice_default_terms = models.TextField(blank=True)
+    bank_name = models.CharField(max_length=120, blank=True)
+    bank_account_name = models.CharField(max_length=160, blank=True)
+    bank_account_number = models.CharField(max_length=40, blank=True)
+    bank_ifsc = models.CharField(max_length=20, blank=True)
+    bank_branch = models.CharField(max_length=120, blank=True)
+    quotation_website = models.URLField(blank=True)
+    quotation_cin = models.CharField(max_length=32, blank=True)
+    quotation_signatory = models.CharField(max_length=160, blank=True)
+    quotation_designation = models.CharField(max_length=120, blank=True)
+    quotation_place = models.CharField(max_length=120, blank=True)
+    quotation_watermark = models.ImageField(upload_to="quotation_watermarks/", blank=True)
+    quotation_signature = models.ImageField(upload_to="quotation_signatures/", blank=True)
+    quotation_seal = models.ImageField(upload_to="quotation_seals/", blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+        import re
+        for field in ("quotation_prefix", "purchase_order_prefix", "invoice_prefix"):
+            value = (getattr(self, field) or "").strip().upper()
+            if not re.fullmatch(r"[A-Z0-9][A-Z0-9-]{0,11}", value):
+                raise ValidationError({field: "Use 1–12 letters, numbers or hyphens; the first character must be alphanumeric."})
+            setattr(self, field, value)
+        configured_prefixes = [self.quotation_prefix, self.purchase_order_prefix, self.invoice_prefix]
+        if len(set(configured_prefixes)) != len(configured_prefixes):
+            raise ValidationError("Quotation, purchase-order and invoice prefixes must be different within a company.")
+        if not 4 <= self.number_padding <= 10:
+            raise ValidationError({"number_padding": "Number padding must be between 4 and 10 digits."})
+        if not re.fullmatch(r"#[0-9A-Fa-f]{6}", self.accent_color or ""):
+            raise ValidationError({"accent_color": "Enter a valid six-digit hex color, such as #172B4D."})
+
+    def __str__(self):
+        return f"Document settings — {self.company}"

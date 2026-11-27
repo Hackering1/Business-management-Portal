@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Payments{% endblock %}
+{% block content %}
+<div class="page-heading">
+  {% include "ui/page_title.html" with title="Payments" description="Track receipts against issued invoices." only %}
+  {% if active_membership.role != "STAFF" %}<a class="btn btn-primary" href="{% url 'payment_create' %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Record payment</a>{% endif %}
+</div>
+<section class="panel-card table-panel" aria-labelledby="payment-register">
+  <div class="panel-head"><div><h2 id="payment-register">Payment register</h2><p>{{ page_obj.paginator.count }} payment{{ page_obj.paginator.count|pluralize }}</p></div></div>
+  <form method="get" class="filter-bar" role="search" aria-label="Find payments">
+    {% include "ui/search.html" with query=query label="Search payments" placeholder="Invoice, client or reference" only %}
+    <button class="btn btn-outline-secondary" type="submit">Search</button>
+    {% if query %}<a class="btn btn-link" href="{% url 'payment_list' %}">Clear</a>{% endif %}
+  </form>
+  <div class="table-responsive" tabindex="0" role="region" aria-label="Payment results">
+    <table class="table align-middle ui-register ui-stack-table" role="table">
+      <thead role="rowgroup"><tr role="row"><th scope="col">Invoice</th><th scope="col">Client</th><th scope="col">Date</th><th scope="col">Method</th><th scope="col">Reference</th><th scope="col" class="text-end">Amount</th></tr></thead>
+      <tbody role="rowgroup">
+      {% for payment in page_obj %}
+        <tr role="row"><td role="cell" class="ui-row-title"><a class="record-link" href="{% url 'invoice_detail' payment.invoice_id %}">{{ payment.invoice.document_number }}</a></td><td role="cell" data-label="Client">{{ payment.invoice.client.name }}</td><td role="cell" data-label="Date" class="text-nowrap">{{ payment.payment_date|date:"d M Y" }}</td><td role="cell" data-label="Method">{{ payment.get_method_display }}</td><td role="cell" data-label="Reference">{{ payment.reference|default:"—" }}</td><td role="cell" data-label="Amount" class="ui-money">₹ {{ payment.amount|floatformat:"2g" }}</td></tr>
+      {% empty %}<tr role="row"><td role="cell" colspan="6" class="row-empty">
+        {% if query %}
+          {% include "ui/empty.html" with title="No matching payments" description="Try another invoice number, client or reference." icon="search" only %}
+        {% else %}
+          <div class="ui-empty"><span class="ui-empty-icon" aria-hidden="true"><i class="bi bi-wallet2"></i></span><strong>No payments recorded</strong><p>Payments appear here after they are recorded against issued invoices.</p>{% if active_membership.role != "STAFF" %}<a href="{% url 'payment_create' %}" class="btn btn-primary btn-sm">Record payment</a>{% endif %}</div>
+        {% endif %}
+      </td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "ui/pager.html" with page=page_obj label="Payment register pages" %}
+</section>
+{% endblock %}

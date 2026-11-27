@@ -1,0 +1,16 @@
+{% extends "admin/base_site.html" %}
+{% block bodyclass %}{{ block.super }} dashboard system-dashboard{% endblock %}
+{% block breadcrumbs %}{% endblock %}
+{% block content_title %}{% endblock %}
+{% block content %}
+<header class="system-register-heading"><div><span class="system-eyebrow">PLATFORM ADMINISTRATION</span><h1>Platform dashboard</h1><p>Monitor workspaces, records and platform activity.</p></div><a class="system-button" href="{% url 'company_create' %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> New company</a></header>
+<section class="system-metrics" aria-label="Platform metrics">
+{% for metric in system_metrics %}<a class="system-metric" href="{{ metric.url }}"><span>{{ metric.label }} <i class="bi bi-{{ metric.icon }}" aria-hidden="true"></i></span><strong>{{ metric.value }}</strong><small>View records <i class="bi bi-arrow-right" aria-hidden="true"></i></small></a>{% endfor %}
+</section>
+<div class="system-dashboard-grid">
+<section class="system-panel"><h2>Recent companies</h2>{% for company in system_companies %}<div class="system-feed"><div><a href="{% url 'company_admin_detail' company.pk %}">{{ company.name }}</a><small>{{ company.created_at|date:'d M Y' }}</small></div><span class="system-status">{{ company.get_status_display }}</span></div>{% empty %}<p>No companies yet.</p>{% endfor %}<a href="{% url 'company_admin_list' %}">View company directory</a></section>
+<section class="system-panel"><h2>Recent audit activity</h2>{% for event in system_activity %}<div class="system-feed"><div><strong>{{ event.ui_label }}</strong><small>{{ event.company }} · {{ event.created_at|date:'d M Y H:i' }}</small></div></div>{% empty %}<p>No audit events yet.</p>{% endfor %}<a href="{% url 'admin:documents_auditevent_changelist' %}">View audit log</a></section>
+</div>
+<section class="system-panel system-directory"><h2>System records</h2><div class="system-directory-grid">{% for app in app_list %}<section><h3>{{ app.name }}</h3>{% for model in app.models %}{% if model.admin_url %}<a href="{{ model.admin_url }}">{{ model.name }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}{% endfor %}</section>{% endfor %}</div></section>
+{% endblock %}
+{% block sidebar %}{% endblock %}

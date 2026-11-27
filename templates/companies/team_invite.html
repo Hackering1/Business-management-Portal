@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Add team member{% endblock %}
+{% block content %}
+<nav class="page-crumb" aria-label="Breadcrumb"><a href="{% url 'company_team' %}">Team members</a><span aria-hidden="true">/</span><span aria-current="page">Add team member</span></nav>
+<header class="page-heading">
+  {% include "ui/page_title.html" with title="Add team member" description="Give an existing user access to this workspace or invite someone new." %}
+  <a class="btn btn-outline-secondary" href="{% url 'company_team' %}">Back to team</a>
+</header>
+<form method="post" data-progress class="panel-card enterprise-form">
+  {% csrf_token %}
+  {% include "ui/form_errors.html" %}
+  <div class="form-grid">{% for field in form %}{% include "ui/field.html" with required_hint=True %}{% endfor %}</div>
+  <p class="ui-help mt-3">New users receive a password setup email. Existing users can switch to this company after signing in.</p>
+  <div class="ui-form-actions"><button class="btn btn-primary" type="submit">Add member</button></div>
+</form>
+{% endblock %}

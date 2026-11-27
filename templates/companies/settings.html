@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Company settings{% endblock %}
+{% block content %}
+<header class="page-heading">
+  {% include "ui/page_title.html" with title="Company settings" description="Manage company details, document appearance, default terms and numbering." %}
+</header>
+<nav class="settings-links" aria-label="Settings sections">
+  <a href="#company-profile">Company profile</a>
+  <a href="#document-numbering">Numbering</a>
+  <a href="#pdf-appearance">PDF appearance</a>
+  <a href="#default-terms">Terms and payment</a>
+</nav>
+<form method="post" data-progress enctype="multipart/form-data">
+  {% csrf_token %}
+  {% include "ui/form_errors.html" with form=profile_form %}
+  {% include "ui/form_errors.html" with form=document_form %}
+  <div class="settings-grid">
+    <section class="panel-card ui-section" aria-labelledby="company-profile">
+      <header class="panel-head"><div><h2 id="company-profile">Company profile</h2><p>These details appear on generated business documents.</p></div></header>
+      <div class="form-grid">{% for field in profile_form %}{% include "ui/field.html" with variant=field.name %}{% endfor %}</div>
+    </section>
+    <section class="panel-card ui-section" aria-labelledby="document-numbering">
+      <header class="panel-head"><div><h2 id="document-numbering">Document numbering</h2><p>Changes apply to new document numbers.</p></div></header>
+      <div class="form-grid">{% for field in document_form %}{% if field.name == "quotation_prefix" or field.name == "purchase_order_prefix" or field.name == "invoice_prefix" or field.name == "number_padding" %}{% include "ui/field.html" %}{% endif %}{% endfor %}</div>
+    </section>
+    <section class="panel-card ui-section" aria-labelledby="pdf-appearance">
+      <header class="panel-head"><h2 id="pdf-appearance">PDF appearance</h2></header>
+      <div class="form-grid">{% for field in document_form %}{% if field.name == "template_style" or field.name == "accent_color" or field.name == "show_logo" or field.name == "show_hsn_sac" or field.name == "show_gst_breakdown" or field.name == "footer_text" %}{% include "ui/field.html" %}{% endif %}{% endfor %}</div>
+    </section>
+    <section class="panel-card ui-section" aria-labelledby="default-terms">
+      <header class="panel-head"><h2 id="default-terms">Default terms and payment details</h2></header>
+      <div class="form-grid">{% for field in document_form %}{% if field.name == "quotation_default_terms" or field.name == "purchase_order_default_terms" or field.name == "invoice_default_terms" or field.name == "bank_name" or field.name == "bank_account_name" or field.name == "bank_account_number" or field.name == "bank_ifsc" or field.name == "bank_branch" %}{% include "ui/field.html" %}{% endif %}{% endfor %}</div>
+    </section>
+    <section class="panel-card ui-section"><header class="panel-head"><h2>Commercial quotation branding</h2></header><div class="form-grid">{% for field in document_form %}{% if field.name == "quotation_website" or field.name == "quotation_cin" or field.name == "quotation_signatory" or field.name == "quotation_designation" or field.name == "quotation_place" or field.name == "quotation_watermark" or field.name == "remove_quotation_watermark" or field.name == "quotation_signature" or field.name == "quotation_seal" or field.name == "remove_quotation_signature" or field.name == "remove_quotation_seal" %}{% include "ui/field.html" %}{% endif %}{% endfor %}</div></section>
+  </div>
+  <div class="ui-form-actions justify-content-end"><a class="btn btn-outline-secondary" href="{% url 'dashboard' %}">Cancel</a><button class="btn btn-primary" type="submit">Save settings</button></div>
+</form>
+{% endblock %}

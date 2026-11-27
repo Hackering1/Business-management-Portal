@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}{{ document.document_number }}{% endblock %}
+{% block content %}
+<nav class="page-crumb" aria-label="Breadcrumb"><a href="{% url app_name|add:'_list' %}">Back to list</a><i class="bi bi-chevron-right" aria-hidden="true"></i><span aria-current="page">{{ record_type }}</span></nav>
+<div class="page-heading">
+  <div class="ui-title">
+    <h1>{{ document.document_number }}</h1>
+    <div class="ui-toolbar">{% include "ui/status.html" with status=document.status label=document.get_status_display only %}<span class="text-secondary">{{ document.document_date|date:"d M Y" }}</span></div>
+  </div>
+  <div class="ui-toolbar">
+    <a class="btn btn-outline-secondary" href="{% url 'document_inline_pdf' app_name document.pk %}" target="_blank" rel="noopener"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> Preview PDF<span class="visually-hidden"> (new tab)</span></a>
+    <a class="btn btn-outline-secondary" href="{% url 'document_preview' app_name document.pk %}">Print view</a>
+    {% include "documents/email_action.html" %}
+    <form method="post" action="{% url 'document_download' app_name document.pk %}">{% csrf_token %}<button class="btn btn-outline-secondary" type="submit"><i class="bi bi-download" aria-hidden="true"></i> Download PDF</button></form>
+    {% if document.status == "DRAFT" and can_manage or document.status == "DRAFT" and is_staff_owner %}<a class="btn btn-primary" href="{% url app_name|add:'_edit' document.pk %}">Edit draft</a>{% endif %}
+  </div>
+</div>
+
+{% if document.status == "DRAFT" %}
+  <aside class="erp-workflow-note" aria-label="Draft workflow">
+    <span class="metric-icon" aria-hidden="true"><i class="bi bi-info-circle"></i></span>
+    <div><strong>Draft {{ record_type|lower }}</strong><p>Review your saved details and PDF.{% if can_manage %} Finalize and issue when everything is ready.{% else %} A company admin or manager can finalize it.{% endif %}</p></div>
+  </aside>
+{% endif %}
+<div class="row g-4 document-detail">
+  <div class="col-xl-8">
+    <section class="panel-card mb-4" aria-label="Document contents">
+      <div class="doc-summary">
+        <div>
+          <div class="detail-label">{% if app_name == "purchase_order" %}Vendor{% else %}Client{% endif %}</div>
+          <strong class="doc-party">{% if app_name == "purchase_order" %}{{ document.vendor.name }}{% else %}{{ document.client.name }}{% endif %}</strong>
+        </div>
+        <div class="doc-total">
+          <div class="detail-label">Grand total</div>
+          <strong>₹ {{ document.grand_total|floatformat:"2g" }}</strong>
+        </div>
+      </div>
+      {% include "documents/saved_items.html" with document=document only %}
+      {% include "documents/totals.html" with document=document only %}
+    </section>
+    {% if document.terms %}<section class="panel-card mb-4"><div class="panel-head"><h2>Terms &amp; conditions</h2></div><div class="doc-prose">{{ document.terms|linebreaks }}</div></section>{% endif %}
+    {% if document.notes %}<section class="panel-card"><div class="panel-head"><h2>Notes</h2></div><div class="doc-prose">{{ document.notes|linebreaks }}</div></section>{% endif %}
+  </div>
+
+  <aside class="col-xl-4" aria-label="Document actions and history">
+    {% include "documents/actions.html" %}
+
+    <section class="panel-card mb-4" aria-labelledby="doc-info">
+      <div class="panel-head"><h2 id="doc-info">Document information</h2></div>
+      <div class="access-detail"><small>Created by</small><strong>{{ document.created_by }}</strong></div>
+      <div class="access-detail"><small>Place of supply</small><strong>{{ document.get_place_of_supply_state_code_display|default:"Not specified" }}</strong></div>
+      <div class="access-detail"><small>Taxable value</small><strong>₹ {{ document.taxable_total|floatformat:"2g" }}</strong></div>
+      {% if app_name == "invoice" %}
+        <div class="access-detail"><small>Payment status</small><strong>{{ document.payment_status }}</strong></div>
+        <div class="access-detail"><small>Amount paid</small><strong>₹ {{ document.amount_paid|floatformat:"2g" }}</strong></div>
+        <div class="access-detail"><small>Outstanding</small><strong>₹ {{ document.outstanding_amount|floatformat:"2g" }}</strong></div>
+        {% if can_manage and document.status == "ISSUED" and document.outstanding_amount > 0 %}
+          <a class="btn btn-success w-100 mt-2 mb-2" href="{% url 'payment_create' %}?invoice={{ document.pk }}"><i class="bi bi-wallet2" aria-hidden="true"></i> Record payment</a>
+        {% endif %}
+      {% endif %}
+      {% if app_name == "purchase_order" %}
+        <div class="access-detail"><small>Expected delivery</small><strong>{{ document.expected_delivery_date|date:"d M Y"|default:"Not set" }}</strong></div>
+        {% if document.delivery_address %}<div class="access-detail"><small>Delivery address</small><strong>{{ document.delivery_address|linebreaksbr }}</strong></div>{% endif %}
+      {% elif app_name == "invoice" and document.due_date %}
+        <div class="access-detail"><small>Due date</small><strong>{{ document.due_date|date:"d M Y" }}</strong></div>
+      {% endif %}
+      <div class="access-detail"><small>Finalized</small><strong>{{ document.finalized_at|date:"d M Y, H:i"|default:"Not finalized" }}</strong></div>
+    </section>
+
+    <section class="panel-card mb-4" aria-labelledby="doc-history">
+      <div class="panel-head"><h2 id="doc-history">Document history</h2></div>
+      {% for event in history %}
+        <div class="log-entry"><strong>{{ event.get_action_display|default:event.action }}</strong><span>{{ event.description }}</span><time>{{ event.actor }} · {{ event.created_at|date:"d M Y, H:i" }}</time></div>
+      {% empty %}<p class="small text-secondary mb-0">No history events recorded yet.</p>{% endfor %}
+      {% include "records/pagination.html" with page=history %}
+    </section>
+
+    <section class="panel-card mb-4" aria-labelledby="doc-emails">
+      <div class="panel-head"><h2 id="doc-emails">Email history</h2></div>
+      {% for email in emails %}
+        <div class="log-entry"><strong>{{ email.recipient }} · {{ email.get_status_display }}</strong><span>{{ email.subject }}{% if email.cc %} · CC: {{ email.cc }}{% endif %}</span><time>{{ email.sent_by }} · {{ email.created_at|date:"d M Y, H:i" }}</time>{% if email.error_message %}<span class="log-error">{{ email.error_message }}</span>{% endif %}</div>
+      {% empty %}<p class="small text-secondary mb-0">No emails sent for this document.</p>{% endfor %}
+      {% include "records/pagination.html" with page=emails %}
+    </section>
+
+    {% if app_name == "invoice" %}
+    <section class="panel-card" aria-labelledby="doc-payments">
+      <div class="panel-head"><h2 id="doc-payments">Payments received</h2></div>
+      {% for payment in document_payments %}
+        <div class="log-entry"><strong>₹ {{ payment.amount|floatformat:"2g" }} · {{ payment.get_method_display }}</strong><span>{{ payment.reference|default:"No reference" }}</span><time>{{ payment.payment_date|date:"d M Y" }} · {{ payment.received_by }}</time></div>
+      {% empty %}<p class="small text-secondary mb-0">No payments recorded.</p>{% endfor %}
+      {% include "records/pagination.html" with page=document_payments %}
+    </section>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

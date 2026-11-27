@@ -1,0 +1,5 @@
+{% load i18n %}
+<details class="system-filter-dropdown" data-filter-title="{{ title }}">
+  <summary>{{ title|capfirst }} <span class="system-filter-value">{% for choice in choices %}{% if choice.selected %}{{ choice.display }}{% endif %}{% endfor %}</span></summary>
+  <ul>{% for choice in choices %}<li{% if choice.selected %} class="selected"{% endif %}><a href="{{ choice.query_string|iriencode }}"{% if choice.selected %} aria-current="true"{% endif %}>{{ choice.display }}</a></li>{% endfor %}</ul>
+</details>

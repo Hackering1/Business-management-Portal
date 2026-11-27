@@ -1,0 +1,48 @@
+{% extends platform_base %}
+{% block title %}Companies{% endblock %}
+{% block content %}
+<div class="page-heading">
+  {% include "ui/page_title.html" with title="Companies" description="Review onboarding and manage access to company workspaces." %}
+  <a class="btn btn-primary heading-action" href="{% url 'company_create' %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> New company</a>
+</div>
+<section class="metric-grid platform-metrics ui-section" aria-label="Company status overview">
+  <div class="metric-card"><div class="metric-top">Total companies <span class="metric-icon"><i class="bi bi-buildings" aria-hidden="true"></i></span></div><strong>{{ metrics.total }}</strong></div>
+  <div class="metric-card"><div class="metric-top">Active <span class="metric-icon metric-icon-success"><i class="bi bi-check2-circle" aria-hidden="true"></i></span></div><strong>{{ metrics.active }}</strong></div>
+  <div class="metric-card"><div class="metric-top">Pending approval <span class="metric-icon metric-icon-warning"><i class="bi bi-hourglass-split" aria-hidden="true"></i></span></div><strong>{{ metrics.pending }}</strong></div>
+  <div class="metric-card"><div class="metric-top">Suspended <span class="metric-icon metric-icon-neutral"><i class="bi bi-pause-circle" aria-hidden="true"></i></span></div><strong>{{ metrics.suspended }}</strong></div>
+</section>
+<section class="panel-card table-panel" aria-labelledby="directory-title">
+  <div class="panel-head"><div><h2 id="directory-title">Company directory</h2><p>{{ companies.paginator.count }} compan{{ companies.paginator.count|pluralize:"y,ies" }}</p></div></div>
+  <form class="filter-bar" method="get" role="search" aria-label="Find companies">
+    {% include "ui/search.html" with label="Search companies" query=query placeholder="Company name or email" %}
+    {% include "ui/filter_select.html" with label="Company status" name="status" any_label="All statuses" options=statuses selected=status %}
+    <button class="btn btn-outline-secondary" type="submit">Filter</button>
+    {% if query or status %}<a href="{% url 'company_admin_list' %}" class="btn btn-link">Clear</a>{% endif %}
+  </form>
+  <div class="table-responsive">
+    <table class="table align-middle ui-register ui-stack-table" role="table">
+      <thead><tr><th scope="col">Company</th><th scope="col">Contact email</th><th scope="col">Status</th><th scope="col">Created</th><th scope="col">Action</th></tr></thead>
+      <tbody>
+      {% for company in companies %}
+        <tr>
+          <td><div class="record-identity"><span class="record-avatar" aria-hidden="true">{{ company.name|slice:":1"|upper }}</span><a class="record-link" href="{% url 'company_admin_detail' company.pk %}">{{ company.name }}</a></div></td>
+          <td data-label="Contact email">{{ company.email|default:"—" }}</td>
+          <td data-label="Status">{% include "companies/status.html" with company=company %}</td>
+          <td class="text-nowrap" data-label="Created">{{ company.created_at|date:"d M Y" }}</td>
+          <td>{% include "companies/lifecycle_actions.html" with company=company %}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="5" class="row-empty">
+          {% if query or status %}
+            {% include "ui/empty.html" with title="No matching companies" description="Try another name or status." icon="search" only %}
+          {% else %}
+            {% include "ui/empty.html" with title="No company workspaces yet" description="Create your first company to start onboarding." icon="buildings" only %}
+          {% endif %}
+        </td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "ui/pager.html" with page=companies label="Company directory pages" %}
+</section>
+{% endblock %}

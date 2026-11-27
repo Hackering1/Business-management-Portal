@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Audit history{% endblock %}
+{% block content %}
+<header class="page-heading">
+  {% include "ui/page_title.html" with title="Audit history" description="Review document events, membership changes and other company activity." %}
+</header>
+<section class="panel-card table-panel" aria-label="Recorded activity">
+  <div class="table-responsive" tabindex="0" role="region" aria-label="Audit history table">
+    <table class="table align-middle ui-register ui-stack-table" role="table">
+      <thead><tr><th scope="col">Date and time</th><th scope="col">Actor</th><th scope="col">Event</th><th scope="col">Description</th><th scope="col">Record</th></tr></thead>
+      <tbody>
+      {% for event in events %}
+        <tr>
+          <td class="text-nowrap">{{ event.created_at|date:"d M Y, H:i:s" }}</td>
+          <td data-label="Actor">{{ event.actor.full_name|default:event.actor.email|default:"System" }}</td>
+          <td data-label="Event">{% include "ui/status.html" with status="audit" label=event.event %}</td>
+          <td data-label="Description">{{ event.description }}</td>
+          <td data-label="Record">{{ event.object_type }}{% if event.object_id %} #{{ event.object_id }}{% endif %}</td>
+        </tr>
+      {% empty %}<tr><td colspan="5" class="row-empty">{% include "ui/empty.html" with title="No audit events recorded yet." icon="journal-text" %}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "ui/pager.html" with page=events label="Audit history pages" %}
+</section>
+{% endblock %}

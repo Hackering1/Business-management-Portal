@@ -1,0 +1,52 @@
+<section class="panel-card mb-4" aria-labelledby="document-actions">
+  <div class="panel-head"><h2 id="document-actions">Document actions</h2></div>
+  <div class="document-actions">
+    {% if document.status == "DRAFT" and can_manage %}
+      <form method="post" action="{% url 'document_finalize' app_name document.pk %}" data-progress data-confirm="Finalize this document? Financial values will be locked." data-confirm-label="Finalize and issue">
+        {% csrf_token %}<button type="submit" class="btn btn-primary">Finalize and issue</button>
+      </form>
+    {% endif %}
+    {% if app_name == "quotation" and document.status == "ISSUED" and can_manage %}
+      {% if quotation_expired %}
+        <p class="ui-help">The validity date has passed.</p>
+      {% else %}
+        <form method="post" action="{% url 'quotation_set_status' document.pk 'ACCEPTED' %}" data-progress>
+          {% csrf_token %}<button type="submit" class="btn btn-success">Mark accepted</button>
+        </form>
+      {% endif %}
+      <form method="post" action="{% url 'quotation_set_status' document.pk 'REJECTED' %}" data-progress data-confirm="Mark this quotation as rejected?" data-confirm-label="Reject quotation">
+        {% csrf_token %}<button type="submit" class="btn btn-outline-danger">Mark rejected</button>
+      </form>
+      <form method="post" action="{% url 'quotation_set_status' document.pk 'CANCELLED' %}" data-progress data-confirm="Cancel this quotation?" data-confirm-label="Cancel quotation">
+        {% csrf_token %}<button type="submit" class="btn btn-outline-danger">Cancel quotation</button>
+      </form>
+    {% endif %}
+    {% if app_name == "quotation" and document.status == "ACCEPTED" and can_manage and not document.invoices.exists %}
+      <form method="post" action="{% url 'quotation_convert_to_invoice' document.pk %}" data-progress data-confirm="Create a draft invoice from this accepted quotation?" data-confirm-label="Convert to invoice">
+        {% csrf_token %}<button type="submit" class="btn btn-primary">Convert to invoice</button>
+      </form>
+    {% endif %}
+    {% if app_name == "purchase_order" and document.status == "ISSUED" and can_manage %}
+      <form method="post" action="{% url 'purchase_order_set_status' document.pk 'ACKNOWLEDGED' %}" data-progress>
+        {% csrf_token %}<button type="submit" class="btn btn-success">Mark acknowledged</button>
+      </form>
+      <form method="post" action="{% url 'purchase_order_set_status' document.pk 'CANCELLED' %}" data-progress data-confirm="Cancel this purchase order?" data-confirm-label="Cancel purchase order">
+        {% csrf_token %}<button type="submit" class="btn btn-outline-danger">Cancel purchase order</button>
+      </form>
+    {% endif %}
+    {% if app_name == "invoice" and document.status == "ISSUED" and can_manage and not document.has_payments %}
+      <form method="post" action="{% url 'invoice_cancel' document.pk %}" data-progress data-confirm="Cancel this issued invoice?" data-confirm-label="Cancel invoice">
+        {% csrf_token %}<button type="submit" class="btn btn-outline-danger">Cancel invoice</button>
+      </form>
+    {% endif %}
+    {% if document.status == "DRAFT" and can_manage %}
+      <form method="post" action="{% url app_name|add:'_delete' document.pk %}" data-progress data-confirm="Delete this draft document?" data-confirm-label="Delete draft">
+        {% csrf_token %}<button type="submit" class="btn btn-outline-danger">Delete draft</button>
+      </form>
+    {% endif %}
+    <form method="post" action="{% url 'document_duplicate' app_name document.pk %}" data-progress>
+      {% csrf_token %}<button type="submit" class="btn btn-outline-primary">Duplicate as draft</button>
+    </form>
+  </div>
+  <p class="ui-help mt-3">Finalized documents are locked to protect financial history.</p>
+</section>

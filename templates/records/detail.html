@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}{{ object.name }}{% endblock %}
+{% block content %}
+<nav class="page-crumb" aria-label="Breadcrumb"><a href="{% url list_url %}">Back to list</a><i class="bi bi-chevron-right" aria-hidden="true"></i><span aria-current="page">{{ record_type }} profile</span></nav>
+<div class="page-heading">
+  <div class="ui-title"><h1>{{ object.name }}</h1>{% if object.is_active %}{% include "ui/status.html" with status="active" label="Active" only %}{% else %}{% include "ui/status.html" with status="inactive" label="Inactive" only %}{% endif %}</div>
+  <div class="ui-toolbar">
+    {% if can_manage %}<a class="btn btn-outline-secondary" href="{% url edit_url object.pk %}"><i class="bi bi-pencil" aria-hidden="true"></i> Edit {{ record_type|lower }}</a>{% endif %}
+    {% if object.is_active and record_type == "Client" %}<a class="btn btn-primary" href="{% url 'invoice_create' %}?client={{ object.pk }}">Create invoice</a>{% endif %}
+    {% if object.is_active and record_type == "Vendor" %}<a class="btn btn-primary" href="{% url 'purchase_order_create' %}?vendor={{ object.pk }}">Create purchase order</a>{% endif %}
+  </div>
+</div>
+<section class="panel-card ui-section">
+  <div class="panel-head"><h2>Contact and business details</h2></div>
+  <dl class="profile-grid">
+    <div><dt>Contact person</dt><dd>{{ object.contact_person|default:"—" }}</dd></div>
+    <div><dt>Email</dt><dd>{{ object.email|default:"—" }}</dd></div>
+    <div><dt>Phone</dt><dd>{{ object.phone|default:"—" }}</dd></div>
+    <div><dt>GSTIN</dt><dd>{{ object.gstin|default:"—" }}</dd></div>
+    <div class="profile-wide"><dt>Address</dt><dd>{{ object.address|default:"—"|linebreaksbr }}</dd></div>
+    {% if object.payment_terms %}<div><dt>Payment terms</dt><dd>{{ object.payment_terms }}</dd></div>{% endif %}
+    <div class="profile-wide"><dt>Notes</dt><dd>{{ object.notes|default:"—"|linebreaksbr }}</dd></div>
+  </dl>
+  <div class="ui-toolbar record-footer">
+    <small>Created {{ object.created_at|date:"d M Y, H:i" }} · Updated {{ object.updated_at|date:"d M Y, H:i" }}</small>
+    {% if can_manage %}<form method="post" action="{% url delete_url object.pk %}" data-progress data-confirm="Delete this record? This action cannot be undone." data-confirm-label="Delete record">{% csrf_token %}<button class="btn btn-outline-danger" type="submit">Delete</button></form>{% endif %}
+  </div>
+</section>
+{% endblock %}

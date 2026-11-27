@@ -1,0 +1,22 @@
+{% load static %}
+<aside class="sidebar" id="portal-navigation" aria-label="{{ portal_shell.title }}">
+  <div class="sidebar-header">
+    <a class="brand" href="{% url 'home' %}" aria-label="TechNext home">
+      <span class="brand-mark{% if has_brand_mark %} has-brand-image{% endif %}" aria-hidden="true">
+        {% if has_brand_mark %}<img src="{% static 'branding/technext-mark.png' %}" width="28" height="28" alt="">{% else %}<i class="bi bi-grid-1x2-fill"></i>{% endif %}
+      </span>
+      <span class="erp-brand-title">TechNext <small>Business management</small></span>
+    </a>
+    <button type="button" class="sidebar-close" aria-label="Close navigation" data-nav-dismiss><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+  </div>
+  <nav class="sidebar-nav" aria-label="Main navigation">
+    {% for group in portal_shell.groups %}
+      <div class="side-group">
+        <div class="side-label">{{ group.label }}</div>
+        {% for item in group.links %}
+          {% include "layout/nav_link.html" with item=item only %}
+        {% endfor %}
+      </div>
+    {% endfor %}
+  </nav>
+</aside>

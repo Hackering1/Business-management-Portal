@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Select workspace{% endblock %}
+{% block content %}
+<div class="selection-card">
+  <header class="page-heading"><div class="ui-title"><h1>{% if active_company %}Switch workspace{% else %}Select a workspace{% endif %}</h1><p>Choose a company where you have an active membership.</p></div></header>
+  <section class="panel-card">
+    {% if has_workspaces %}
+      <form method="post" data-progress>
+        {% csrf_token %}
+        {% include "ui/form_errors.html" %}
+        {% include "ui/field.html" with field=form.membership label="Company and role" %}
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit">Open workspace</button>
+          {% if active_company %}<a class="btn btn-outline-secondary" href="{% url 'dashboard' %}">Cancel</a>{% endif %}
+        </div>
+      </form>
+    {% else %}
+      <div class="empty-state">
+        <i class="bi bi-buildings" aria-hidden="true"></i>
+        <strong>No active workspaces</strong>
+        <span>Contact your company administrator to confirm your membership or ask your platform administrator about company activation.</span>
+      </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

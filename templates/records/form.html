@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{{ record_type }}{% endblock %}
+{% block content %}
+<div class="narrow-wrap">
+  <div class="page-heading"><div class="ui-title"><h1>{{ record_type }} details</h1><p>Review the information before saving to {{ active_company.name }}.</p></div></div>
+  <form class="panel-card ui-form-layout" method="post" data-progress novalidate>
+    {% csrf_token %}
+    {% include "ui/form_errors.html" with form=form only %}
+    {% for field in form.hidden_fields %}{{ field }}{{ field.errors }}{% endfor %}
+    <div class="form-grid">{% for field in form.visible_fields %}{% include "ui/field.html" with field=field variant=field.name required_hint=True only %}{% endfor %}</div>
+    <div class="ui-form-actions">
+      {% if cancel_pk %}<a class="btn btn-outline-secondary" href="{% url cancel_url cancel_pk %}">Cancel</a>{% else %}<a class="btn btn-outline-secondary" href="{% url cancel_url %}">Cancel</a>{% endif %}
+      <button class="btn btn-primary" type="submit">Save {{ record_type }}</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

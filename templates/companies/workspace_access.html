@@ -1,0 +1,44 @@
+{% extends platform_base %}
+{% block title %}Company workspaces{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div class="ui-title">
+    <h1>Company workspaces</h1>
+    <p>Choose a company, then sign in with an account that belongs to it.</p>
+  </div>
+</header>
+<section class="panel-card table-panel" aria-labelledby="available-workspaces">
+  <div class="panel-head"><div><h2 id="available-workspaces">Active companies</h2><p>{{ workspaces.paginator.count }} active compan{{ workspaces.paginator.count|pluralize:"y,ies" }}</p></div></div>
+  <form class="filter-bar" method="get" role="search" aria-label="Find a company workspace">
+    {% include "ui/search.html" with query=query label="Search company name" placeholder="Search company name" only %}
+    <button type="submit" class="btn btn-outline-secondary">Search</button>
+    {% if query %}<a class="btn btn-link" href="{% url 'platform_workspace_access' %}">Clear</a>{% endif %}
+  </form>
+  {% if workspaces %}
+    <ul class="workspace-company-list">
+      {% for company in workspaces %}
+        <li>
+          <span class="metric-icon" aria-hidden="true"><i class="bi bi-buildings"></i></span>
+          <div class="workspace-company-info">
+            <h3><a href="{% url 'company_admin_detail' company.pk %}">{{ company.name }}</a></h3>
+            {% if company.admin_email %}
+              <p>Company admin <span>{{ company.admin_email }}</span></p>
+            {% else %}
+              <p>No active company administrator</p>
+            {% endif %}
+          </div>
+          <form method="post" action="{% url 'platform_workspace_signin' company.pk %}" data-confirm="Sign out of platform administration to sign in to {{ company.name }}?" data-confirm-label="Continue to sign-in">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-primary" aria-label="Sign in to {{ company.name }}">Sign in to workspace</button>
+          </form>
+        </li>
+      {% endfor %}
+    </ul>
+  {% elif query %}
+    {% include "ui/empty.html" with title="No matching companies" description="Try a different name." icon="search" only %}
+  {% else %}
+    {% include "ui/empty.html" with title="No active companies" description="Approve a company before its members can enter the workspace." icon="buildings" only %}
+  {% endif %}
+  {% include "ui/pager.html" with page=workspaces label="Workspace pages" %}
+</section>
+{% endblock %}
