@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Choose a stock action{% endblock %}
+{% block content %}
+<div class="page-heading">
+  {% include "ui/page_title.html" with title="What do you need to do with stock?" only %}
+  <a class="btn btn-outline-secondary" href="{% url 'inventory_stock_documents' %}">Back to stock activity</a>
+</div>
+{% if product %}<p>Stock action for <strong>{{ product.name }}</strong> ({{ product.sku }}).</p>{% endif %}
+{% if not has_storage %}
+  <p class="alert alert-info">
+    {% if is_admin %}<a href="{% url 'inventory_tools' %}#storage-setup">Set up a storage location</a> before recording stock.
+    {% else %}Ask your company admin for access to a storage location before recording stock.{% endif %}
+  </p>
+{% endif %}
+{% for group,actions in groups %}
+  {% if actions %}
+    <section class="panel-card mb-3">
+      <h2 class="h5">{{ group }}</h2>
+      <div class="list-group list-group-flush">
+        {% for action in actions %}
+          <a class="list-group-item list-group-item-action py-3" href="{% url 'inventory_stock_document_add' %}?kind={{ action.kind }}{% if product %}&amp;product={{ product.pk }}{% endif %}">
+            <strong>{{ action.label }}</strong>
+            {% if action.help %}<span class="d-block text-secondary">{{ action.help }}</span>{% endif %}
+          </a>
+        {% endfor %}
+      </div>
+    </section>
+  {% endif %}
+{% endfor %}
+{% endblock %}

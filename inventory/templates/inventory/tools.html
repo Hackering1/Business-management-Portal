@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Inventory tools{% endblock %}
+{% block content %}
+<div class="page-heading">
+  {% include "ui/page_title.html" with title="Inventory tools" only %}
+  <a class="btn btn-outline-secondary" href="{% url 'inventory_operation_dashboard' %}">Back to inventory</a>
+</div>
+<div class="row g-3">
+  <div class="col-md-4">
+    <section class="panel-card h-100">
+      <h2 class="h5">Product setup</h2>
+      <div class="list-group list-group-flush">
+        <a class="list-group-item list-group-item-action" href="{% url 'inventory_category_list' %}">Categories</a>
+        <a class="list-group-item list-group-item-action" href="{% url 'inventory_unit_list' %}">Units of measure</a>
+        <a class="list-group-item list-group-item-action" href="{% url 'inventory_master_conversions' %}">Unit conversions</a>
+        <a class="list-group-item list-group-item-action" href="{% url 'inventory_master_batches' %}">Batches and expiry</a>
+      </div>
+    </section>
+  </div>
+  <div class="col-md-4">
+    <section class="panel-card h-100" id="storage-setup">
+      <h2 class="h5">Storage</h2>
+      {% if is_admin %}<p>Create a warehouse first, then add a storage location inside it.</p>{% endif %}
+      <div class="list-group list-group-flush">
+        <a class="list-group-item list-group-item-action" href="{% url 'inventory_master_warehouses' %}">Warehouses</a>
+        <a class="list-group-item list-group-item-action" href="{% url 'inventory_master_locations' %}">Warehouse locations</a>
+        {% if is_admin %}<a class="list-group-item list-group-item-action" href="{% url 'inventory_master_access' %}">Warehouse access</a>{% endif %}
+      </div>
+    </section>
+  </div>
+  <div class="col-md-4">
+    <section class="panel-card h-100">
+      <h2 class="h5">Tracking and reports</h2>
+      <div class="list-group list-group-flush">
+        <a class="list-group-item list-group-item-action" href="{% url 'inventory_ledger' %}">Stock movement history</a>
+        <a class="list-group-item list-group-item-action" href="{% url 'inventory_barcodes' %}">Barcode and QR lookup</a>
+        {% if manage %}
+          <a class="list-group-item list-group-item-action" href="{% url 'inventory_reports' %}">Inventory reports</a>
+          {% if manufacturing %}<a class="list-group-item list-group-item-action" href="{% url 'inventory_manufacturing' %}">Manufacturing</a>{% endif %}
+        {% endif %}
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

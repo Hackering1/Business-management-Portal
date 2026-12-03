@@ -1,2 +1,43 @@
-{% extends "base.html" %}{% block title %}Stock overview{% endblock %}{% block content %}
-<div class="page-heading">{% include "ui/page_title.html" with title="Stock overview" description="Physical stock by warehouse, location, batch and condition" only %}<a class="btn btn-primary" href="{% url 'inventory_stock_document_add' %}">New transaction</a></div><section class="panel-card table-panel"><form class="filter-bar" method="get"><input class="form-control" name="q" value="{{ q }}" placeholder="Search product, SKU or batch"><button class="btn btn-outline-secondary">Search</button></form><div class="table-responsive"><table class="table align-middle"><thead><tr><th>Product</th><th>Location</th><th>Batch</th><th>Expiry</th><th>Condition</th><th>On hand</th><th>Reserved</th><th>Available</th>{% if manage %}<th>Operational value</th>{% endif %}</tr></thead><tbody>{% for b in page_obj %}<tr><td>{{ b.product }}</td><td>{{ b.location }}</td><td>{{ b.batch|default_if_none:'—' }}</td><td>{{ b.batch.expires_on|default_if_none:'—' }}</td><td>{{ b.get_condition_display }}</td><td>{{ b.quantity }}</td><td>{{ b.reserved }}</td><td>{{ b.available }}</td>{% if manage %}<td>{{ b.value }}</td>{% endif %}</tr>{% empty %}<tr><td colspan="9">No stock balances.</td></tr>{% endfor %}</tbody></table></div>{% include 'ui/pager.html' with page=page_obj %}</section>{% endblock %}
+{% extends "base.html" %}
+{% block title %}Stock on hand{% endblock %}
+{% block content %}
+<div class="page-heading">
+  {% if product %}
+    <div class="ui-title"><h1>Stock on hand for {{ product.name }}</h1><p>{{ product.sku }} · {{ product.base_unit.code }}</p></div>
+  {% else %}
+    {% include "ui/page_title.html" with title="Stock on hand" only %}
+  {% endif %}
+  <a class="btn btn-primary" href="{% url 'inventory_stock_choose_action' %}{% if product and product.is_active %}?product={{ product.pk }}{% endif %}">New stock transaction</a>
+</div>
+<section class="panel-card table-panel">
+  <form class="filter-bar" method="get">
+    {% if product %}<input type="hidden" name="product" value="{{ product.pk }}">{% endif %}
+    <input class="form-control" name="q" value="{{ q }}" aria-label="Search stock" placeholder="Search product, SKU or batch">
+    <select class="form-select" name="warehouse" aria-label="Warehouse">
+      <option value="">All warehouses</option>
+      {% for warehouse in warehouses %}
+        <option value="{{ warehouse.pk }}"{% if warehouse.pk == warehouse_id %} selected{% endif %}>{{ warehouse }}</option>
+      {% endfor %}
+    </select>
+    <button class="btn btn-outline-secondary">Search</button>
+    {% if product or q or warehouse_id %}<a class="btn btn-link" href="{% url 'inventory_stock' %}">Clear filters</a>{% endif %}
+  </form>
+  <p class="text-secondary">Available stock can be used now. On hand includes reserved stock and stock in other conditions.</p>
+  <div class="table-responsive">
+    <table class="table align-middle">
+      <thead><tr><th scope="col">Product</th><th scope="col">Location</th><th scope="col">Available</th><th scope="col">On hand</th><th scope="col">Reserved</th><th scope="col">Condition</th><th scope="col">Batch / expiry</th>{% if manage %}<th scope="col">Stock value</th>{% endif %}</tr></thead>
+      <tbody>
+        {% for b in page_obj %}
+          <tr>
+            <td>{{ b.product }}</td><td>{{ b.location }}</td>
+            <td><strong>{{ b.available }}</strong> {{ b.product.base_unit.code }}</td><td>{{ b.quantity }}</td><td>{{ b.reserved }}</td>
+            <td>{{ b.get_condition_display }}</td><td>{{ b.batch|default_if_none:'—' }}{% if b.batch.expires_on %}<small class="d-block">{{ b.batch.expires_on }}</small>{% endif %}</td>
+            {% if manage %}<td>₹ {{ b.value|floatformat:"2g" }}</td>{% endif %}
+          </tr>
+        {% empty %}<tr><td colspan="{% if manage %}8{% else %}7{% endif %}">No stock found. Search another item or clear your filters.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include 'ui/pager.html' with page=page_obj %}
+</section>
+{% endblock %}
