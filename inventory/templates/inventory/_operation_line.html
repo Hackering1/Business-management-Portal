@@ -1,0 +1,27 @@
+<fieldset class="border rounded p-3 mb-3">
+  <legend class="h6">{% if number %}Line {{ number }}{% else %}New line{% endif %}</legend>
+  {{ line.non_field_errors }}
+  {% for field in line.hidden_fields %}{{ field }}{{ field.errors }}{% endfor %}
+  {% if stock_help %}
+    <div class="input-group mb-3">
+      <input class="form-control" data-scan-input aria-label="SKU, barcode or QR" placeholder="Scan SKU, barcode or QR">
+      <button type="button" class="btn btn-outline-secondary" data-scan-button>Find product</button>
+      <span class="visually-hidden" role="status" data-scan-message></span>
+    </div>
+    <div class="row g-3">
+      {% for field in line.stock_fields %}<div class="col-md-4">{% include "ui/field.html" with field=field only %}</div>{% endfor %}
+    </div>
+    <p class="ui-help my-2" role="status" data-unit-summary></p>
+    <details data-stock-details{% if line.details_have_errors %} open{% endif %}>
+      <summary>Batch, destination and related documents</summary>
+      <div class="row g-3 mt-1">
+        {% for field in line.detail_fields %}<div class="col-md-4">{% include "ui/field.html" with field=field only %}</div>{% endfor %}
+      </div>
+    </details>
+    {% include "ui/field.html" with field=line.DELETE only %}
+  {% else %}
+    <div class="row g-3">
+      {% for field in line.visible_fields %}<div class="col-md-4">{% include "ui/field.html" with field=field only %}</div>{% endfor %}
+    </div>
+  {% endif %}
+</fieldset>

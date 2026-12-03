@@ -68,6 +68,7 @@ class UnitForm(CompanyForm):
 class ProductForm(CompanyForm):
     sku = CodeField(max_length=64)
     product_code = CodeField(max_length=64, required=False)
+    basic_fields = ('name', 'sku', 'product_type', 'category', 'base_unit')
 
     class Meta:
         model = Product
@@ -77,9 +78,30 @@ class ProductForm(CompanyForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['minimum_stock'].required = False
+        self.fields['sku'].label = 'SKU'
+        self.fields['sku'].help_text = 'A unique stock code, for example BRG-001.'
+        self.fields['category'].help_text = 'A group for similar products, such as Spare parts.'
+        self.fields['base_unit'].help_text = 'How you count stock, such as Pieces or Kilograms.'
         for field, model in [('category', ProductCategory), ('base_unit', UnitOfMeasure)]:
             self.fields[field].queryset = model.objects.filter(company=self.company).filter(Q(is_active=True) | Q(pk=getattr(self.instance, f'{field}_id')))
 
+    def clean(self):
+        data = super().clean()
+        peers = Product.objects.filter(company=self.company).exclude(pk=self.instance.pk)
+        for field, other_field in (('sku', 'product_code'), ('product_code', 'sku')):
+            value = data.get(field)
+            # Keep existing collisions editable so legacy products can be corrected.
+            if value and value != getattr(self.instance, field) and peers.filter(**{f'{other_field}__iexact': value}).exists():
+                self.add_error(field, 'Another product already uses this value as its SKU or product code. Choose a unique value.')
+        return data
+
+    @property
+    def optional_fields(self):
+        return [field for field in self.visible_fields() if field.name not in self.basic_fields]
+
+    @property
+    def optional_fields_have_errors(self):
+        return any(field.errors for field in self.optional_fields)
 
     def clean_minimum_stock(self):
         value = self.cleaned_data.get('minimum_stock')

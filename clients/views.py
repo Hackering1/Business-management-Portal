@@ -57,7 +57,7 @@ def client_delete(request,pk):
     try:
         obj.delete()
     except ProtectedError:
-        messages.error(request, "This client is linked to one or more enquiries and cannot be deleted. Mark it inactive instead.")
+        messages.error(request, "This client has linked business records. Mark it inactive to keep its enquiry, quotation and invoice history.")
         return redirect("client_detail", pk=obj.pk)
     from documents.services import record_audit
     record_audit(company=request.active_company, actor=request.user, event="CLIENT_DELETED", obj=obj, object_id=pk, description=f"Client deleted: {obj.name}", request=request)

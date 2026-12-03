@@ -70,15 +70,51 @@ class HeaderForm(OperationForm):
     reference=forms.CharField(max_length=64,required=False,help_text='Leave blank for automatic inventory-only numbering.',widget=forms.TextInput(attrs={'class':'form-control'}))
     class Meta:
         model=StockDocument; fields=['reference','kind','reason'];widgets={'reason':forms.Textarea(attrs={'rows':2})}
+
+
+class StockProductSelect(forms.Select):
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        option = super().create_option(name, value, label, selected, index, subindex, attrs)
+        product = getattr(value, 'instance', None)
+        if product is not None:
+            option['attrs']['data-base-unit'] = product.base_unit.code
+            option['attrs']['data-base-unit-id'] = str(product.base_unit_id)
+        return option
+
+
 class LineForm(OperationForm):
+    primary_fields = ('product', 'location', 'entry_unit', 'quantity', 'condition', 'unit_cost')
+
     class Meta:
         model=StockLine; fields=['product','location','destination','batch','condition','destination_condition','entry_unit','quantity','rejected','damaged','unit_cost','po_item','invoice_item','source','production']
     def __init__(self,*args,**kwargs):
         super().__init__(*args,**kwargs)
-        self.fields['entry_unit'].help_text='Leave blank for base units. Otherwise enter quantities in the selected configured alternative unit. Unit cost is always per base unit.'
+        product = self.fields['product']
+        product.queryset = product.queryset.select_related('base_unit')
+        product.widget = StockProductSelect(attrs=product.widget.attrs, choices=product.choices)
+        self.fields['entry_unit'].label = 'Entry unit'
+        self.fields['entry_unit'].empty_label = 'Product base unit'
+        self.fields['quantity'].help_text = 'Use the entry unit. For goods receipts, enter the accepted quantity here.'
+        self.fields['unit_cost'].label = 'Cost per base unit'
+        self.fields['po_item'].label = 'Purchase order line'
+        self.fields['invoice_item'].label = 'Invoice line'
+        self.fields['source'].label = 'Original stock transaction line'
         for f in ('rejected','damaged','unit_cost'):
             self.fields[f].required=False
         if self.request.active_membership.role==Membership.Role.STAFF:self.fields.pop('unit_cost')
+
+    @property
+    def stock_fields(self):
+        return [self[name] for name in self.primary_fields if name in self.fields]
+
+    @property
+    def detail_fields(self):
+        return [field for field in self.visible_fields() if field.name not in (*self.primary_fields, 'DELETE')]
+
+    @property
+    def details_have_errors(self):
+        return any(field.errors for field in self.detail_fields)
+
     def clean(self):
         data=super().clean()
         for f in ('rejected','damaged','unit_cost'):

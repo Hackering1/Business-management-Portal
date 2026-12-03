@@ -16,6 +16,7 @@ from payments.models import InvoicePayment
 from purchase_orders.models import PurchaseOrder
 from quotations.models import Quotation
 from .forms import ReportFilterForm
+from .csv import CSVRow, safe_csv_cell
 
 
 def _report_dates(request):
@@ -105,20 +106,8 @@ def report_dashboard(request):
     return render(request, "reports/index.html", context)
 
 
-def _safe_csv(value):
-    text = "" if value is None else str(value)
-    if text.lstrip().startswith(("=", "+", "-", "@")) or text.startswith(("\t", "\r")):
-        return "'" + text
-    return text
-
-
-class _CSVRow:
-    def write(self, value):
-        return value
-
-
 def _invoice_csv_rows(invoices):
-    writer = csv.writer(_CSVRow())
+    writer = csv.writer(CSVRow())
     yield "\ufeff"
     yield writer.writerow([
         "Invoice number", "Invoice date", "Due date", "Client", "Status",
@@ -126,8 +115,8 @@ def _invoice_csv_rows(invoices):
     ])
     for invoice in invoices.iterator(chunk_size=1000):
         yield writer.writerow([
-            _safe_csv(invoice.document_number), invoice.document_date.isoformat(),
-            invoice.due_date.isoformat() if invoice.due_date else "", _safe_csv(invoice.client.name),
+            safe_csv_cell(invoice.document_number), invoice.document_date.isoformat(),
+            invoice.due_date.isoformat() if invoice.due_date else "", safe_csv_cell(invoice.client.name),
             invoice.get_status_display(), invoice.payment_status, f"{invoice.grand_total:.2f}",
             f"{invoice.amount_paid:.2f}", f"{invoice.outstanding_amount:.2f}",
         ])

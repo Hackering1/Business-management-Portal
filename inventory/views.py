@@ -1,3 +1,5 @@
+import logging
+
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
@@ -13,6 +15,8 @@ from .models import InventorySettings, Product, ProductCategory, ProductImage, U
 from .permissions import ADMIN, MANAGERS, inventory_required
 from .selectors import can_manage, catalogue
 from .services import add_image, catalogue_write, remove_image, save_catalogue, set_activation, set_active
+
+logger = logging.getLogger(__name__)
 
 
 @inventory_required()
@@ -87,6 +91,16 @@ CATALOGUE = {
 }
 
 
+CATALOGUE_CONSTRAINT_FIELDS = {
+    'inv_product_sku_uq': 'sku',
+    'inv_product_code_uq': 'product_code',
+    'inv_cat_code_uq': 'code',
+    'inv_unit_code_uq': 'code',
+    'inv_product_cat_tenant_fk': 'category',
+    'inv_product_unit_tenant_fk': 'base_unit',
+}
+
+
 def _form_error(form, exc):
     if isinstance(exc, ValidationError):
         if hasattr(exc, 'error_dict'):
@@ -95,8 +109,19 @@ def _form_error(form, exc):
                     form.add_error(name if name in form.fields else None, error)
         else:
             form.add_error(None, exc)
+        return
+    constraint = getattr(getattr(exc.__cause__, 'diag', None), 'constraint_name', None)
+    field = CATALOGUE_CONSTRAINT_FIELDS.get(constraint)
+    if field in form.fields:
+        message = ('That code is already in use in this workspace. Choose another.'
+                   if field in ('sku', 'product_code', 'code') else 'Select an available record in this workspace.')
+        form.add_error(field, message)
+    elif constraint == 'inv_product_type_valid' and 'product_type' in form.fields:
+        logger.error('Database rejected a validated inventory product type; check the applied Inventory migrations.')
+        form.add_error('product_type', 'This product type is unavailable until the inventory database is updated. Ask your portal administrator to check the release migrations.')
     else:
-        form.add_error(None, 'A conflicting catalogue record exists or a database constraint rejected the change. Refresh and try again.')
+        logger.error('Inventory save failed for %s (database constraint %s).', type(form).__name__, constraint or 'unavailable')
+        form.add_error(None, 'The record could not be saved. Your entries are still here. If the problem continues, contact your portal administrator.')
 
 
 @inventory_required(*MANAGERS)
@@ -104,6 +129,7 @@ def _form_error(form, exc):
 def edit_record(request, kind, pk=None):
     model, form_class, label = CATALOGUE[kind]
     list_url = f'inventory_{kind}_list'
+    return_to_product = kind in ('category', 'unit') and pk is None and request.GET.get('setup') == 'product'
     form = None
     if request.method == 'POST':
         try:
@@ -116,7 +142,9 @@ def edit_record(request, kind, pk=None):
                     saved = None
             if saved is not None:
                 messages.success(request, f'{label} saved.')
-                return redirect('inventory_product_detail', pk=saved.pk) if kind == 'product' else redirect(list_url)
+                if kind == 'product':
+                    return redirect('inventory_product_detail', pk=saved.pk)
+                return redirect('inventory_product_create' if return_to_product else list_url)
         except (ValidationError, IntegrityError) as exc:
             if form is None:
                 raise
@@ -124,7 +152,15 @@ def edit_record(request, kind, pk=None):
     else:
         obj = get_object_or_404(model.objects.filter(company=request.active_company), pk=pk) if pk is not None else None
         form = form_class(company=request.active_company, instance=obj)
-    return render(request, f'inventory/{kind}_form.html', {'form': form, 'title': f'{"Edit" if pk is not None else "Add"} {label.lower()}', 'cancel_url': list_url})
+    context = {
+        'form': form, 'title': f'{"Edit" if pk is not None else "Add"} {label.lower()}',
+        'cancel_url': 'inventory_product_create' if return_to_product else list_url,
+        'return_to_product': return_to_product,
+    }
+    if kind == 'product' and pk is None:
+        context['needs_category'] = not form.fields['category'].queryset.exists()
+        context['needs_unit'] = not form.fields['base_unit'].queryset.exists()
+    return render(request, f'inventory/{kind}_form.html', context)
 
 
 @inventory_required()

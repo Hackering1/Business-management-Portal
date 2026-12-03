@@ -5,7 +5,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from contextvars import ContextVar
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Q, Sum
+from django.db.models import F, Q, Sum
 from django.utils import timezone
 from django.shortcuts import get_object_or_404
 from companies.models import Membership
@@ -20,6 +20,7 @@ ZERO = Decimal('0')
 _POSTED_IN_TRANSACTION = ContextVar('inventory_posted_lines', default=())
 COST_STEP = Decimal('0.000001')
 PROD_KINDS = {'PROD_RESERVE','PROD_RELEASE','MATERIAL_ISSUE','MATERIAL_RETURN','CONSUME','WASTE','OUTPUT'}
+TRANSFER_FOLLOWUPS = ('TRANSFER_RECEIVE', 'TRANSFER_RETURN')
 FOLLOW = {'RELEASE':'RESERVE','DISPATCH':'RESERVE','SALES_RETURN':'DISPATCH','SUPPLIER_RETURN':'GRN',
           'TRANSFER_RECEIVE':'TRANSFER_SEND','TRANSFER_RETURN':'TRANSFER_SEND','PROD_RELEASE':'PROD_RESERVE','MATERIAL_ISSUE':'PROD_RESERVE'}
 
@@ -62,13 +63,31 @@ def valid_qty(product, qty):
 def active_manufacturing(company):
     return InventorySettings.objects.filter(company=company,is_enabled=True,manufacturing_enabled=True).exists()
 
+def in_transit_lines(company, **filters):
+    settled = Q(followups__company=company, followups__document__status='POSTED',
+                followups__document__kind__in=TRANSFER_FOLLOWUPS)
+    return posted(company, document__kind='TRANSFER_SEND', **filters).annotate(
+        settled_quantity=Sum('followups__quantity', filter=settled, default=ZERO),
+        settled_value=Sum('followups__posted_value', filter=settled, default=ZERO),
+    ).filter(quantity__gt=F('settled_quantity'))
+
 def pending_inventory(company):
     if StockDocument.objects.filter(company=company,status__in=['DRAFT','APPROVED']).exists(): return True
     if StockBalance.objects.filter(company=company,reserved__gt=0).exists(): return True
     if ProductionOrder.objects.filter(company=company,status__in=['DRAFT','APPROVED']).exists(): return True
-    for line in posted(company, document__kind='TRANSFER_SEND'):
-        if line.quantity > total(posted(company,source=line,document__kind__in=['TRANSFER_RECEIVE','TRANSFER_RETURN'])): return True
-    return False
+    return in_transit_lines(company).exists()
+
+
+def check_production_reconciled(company, order):
+    if StockLine.objects.filter(company=company, production=order, document__status__in=['DRAFT', 'APPROVED']).exists():
+        fail('Post or cancel pending production transactions first.')
+    if StockBalance.objects.filter(company=company, location=order.wip, quantity__gt=0).exists():
+        fail('Return or reconcile materials at the work-in-progress location first.')
+    lines = posted(company, production=order)
+    reserved = total(lines.filter(document__kind='PROD_RESERVE'))
+    settled = total(lines.filter(document__kind__in=['PROD_RELEASE', 'MATERIAL_ISSUE']))
+    if reserved != settled:
+        fail('Release the remaining material reservations first.')
 
 def validate_line(request, line, kind):
     company=request.active_company
@@ -251,7 +270,7 @@ def apply_line(request,line,kind):
         if line.location_id!=target:fail('Location must match dispatched transfer destination or original source.')
         # Receiving user must have access to both sides for this first implementation.
         if not access_locations(request).filter(pk=s.location_id).exists() or not access_locations(request).filter(pk=s.destination_id).exists():fail('Access to both transfer warehouses is required.')
-        value=source_value(line,['TRANSFER_RECEIVE','TRANSFER_RETURN']);add(line,bucket(line),q,value)
+        value=source_value(line,TRANSFER_FOLLOWUPS);add(line,bucket(line),q,value)
     elif kind=='CONDITION':
         if line.condition==line.destination_condition:fail('Select a different stock condition.')
         if line.destination_condition=='USABLE':fresh(line)
@@ -304,8 +323,12 @@ def create_document(request, header_form, formset):
                 raw=Decimal(getattr(line,field))
                 if line.entry_unit_id and not line.entry_unit.allow_fractional and raw!=raw.to_integral_value():fail('Entered unit requires a whole number.')
                 base=raw*factor
-                if base!=base.quantize(Decimal('0.001')):fail('Converted quantity exceeds base unit precision; use an exact quantity.')
-                setattr(line,field,base)
+                if abs(base) >= Decimal('1e15'):
+                    fail('Converted quantity is too large. Split it into smaller lines.')
+                stock_quantity = base.quantize(Decimal('0.001'))
+                if base != stock_quantity:
+                    fail('Converted quantity exceeds base unit precision; use an exact quantity.')
+                setattr(line, field, stock_quantity)
             line.full_clean();validate_line(request,line,doc.kind);lock_financial(line,doc.kind);line.save()
         if not doc.lines.exists():fail('At least one line is required.')
         audit(request,doc,'INVENTORY_DRAFT','Stock transaction draft created.')

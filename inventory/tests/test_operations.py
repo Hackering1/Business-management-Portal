@@ -44,6 +44,119 @@ class OperationsTests(CatalogueCase):
         d,l=self.draft('OVER','TRANSFER_RECEIVE','3',location=self.dest,source=s)
         with self.assertRaises(ValidationError):transition_document(self.request,d.pk,'post')
         self.assertEqual(StockBalance.objects.get(location=self.dest).quantity,4)
+
+    def test_completed_transfer_history_does_not_block_product_deactivation(self):
+        self.post('OPEN', 'OPENING', '10')
+        _, sent = self.post('SEND', 'TRANSFER_SEND', '10', destination=self.dest)
+        deactivate = reverse('inventory_product_deactivate', args=[self.product.pk])
+        self.assertContains(self.client.post(deactivate, follow=True), 'remaining in-transit stock')
+        self.post('RECEIVE', 'TRANSFER_RECEIVE', '6', location=self.dest, source=sent)
+        self.post('RETURN', 'TRANSFER_RETURN', '4', source=sent)
+        self.post('OUT-DEST', 'ADJUST_OUT', '6', location=self.dest)
+        self.post('OUT-SOURCE', 'ADJUST_OUT', '4')
+        self.client.post(deactivate)
+        self.product.refresh_from_db()
+        self.assertFalse(self.product.is_active)
+
+    def test_alternative_entry_unit_preview_and_posted_quantity_agree(self):
+        from inventory.models import ProductUnit, UnitOfMeasure
+
+        box = UnitOfMeasure.objects.create(company=self.company, name='Box', code='BOX')
+        ProductUnit.objects.create(company=self.company, product=self.product, unit=box, factor=10)
+        add_transaction = reverse('inventory_stock_document_add')
+        response = self.client.get(add_transaction)
+        self.assertContains(response, 'all quantities on the line use that unit')
+        self.assertContains(response, 'data-base-unit="NOS"')
+        response = self.client.post(add_transaction, {
+            'kind': 'OPENING', 'reference': 'BOXES',
+            'lines-TOTAL_FORMS': '1', 'lines-INITIAL_FORMS': '0',
+            'lines-0-product': self.product.pk, 'lines-0-location': self.loc.pk,
+            'lines-0-entry_unit': box.pk, 'lines-0-quantity': '2', 'lines-0-unit_cost': '25',
+            'lines-0-condition': 'USABLE', 'lines-0-destination_condition': 'USABLE',
+        })
+        if response.status_code != 302:
+            errors = response.context['form'].errors, response.context['formset'].errors
+            messages = [str(message) for message in response.context['messages']]
+            self.fail(f'Stock draft was rejected: {errors}, {messages}')
+        doc = StockDocument.objects.get(company=self.company, reference='BOXES')
+        for action in ('approve', 'post'):
+            self.client.post(reverse('inventory_stock_document_action', args=[doc.pk, action]))
+        balance = StockBalance.objects.get(company=self.company, product=self.product, location=self.loc)
+        self.assertEqual((balance.quantity, balance.value), (20, 500))
+
+    def test_acknowledged_purchase_order_can_cancel_unless_it_has_stock_activity(self):
+        from django.utils import timezone
+        from purchase_orders.models import PurchaseOrder, PurchaseOrderItem
+        from vendors.models import Vendor
+
+        vendor = Vendor.objects.create(company=self.company, name='Supplier')
+        for ref, has_receipt in (('PO-CLEAR', False), ('PO-HAS-RECEIPT', True)):
+            po = PurchaseOrder.objects.create(company=self.company, vendor=vendor, document_number=ref,
+                                              document_date=timezone.localdate(), status='ACKNOWLEDGED', created_by=self.admin)
+            if has_receipt:
+                item = PurchaseOrderItem.objects.create(purchase_order=po, product=self.product, description='Part',
+                                                        quantity=1, unit=self.unit.code, unit_price=10)
+                self.post('RECEIPT', 'GRN', '1', po_item=item)
+            self.assertContains(self.client.get(reverse('purchase_order_detail', args=[po.pk])), 'Cancel purchase order')
+            self.client.post(reverse('purchase_order_set_status', args=[po.pk, 'CANCELLED']))
+            po.refresh_from_db()
+            self.assertEqual(po.status, 'ACKNOWLEDGED' if has_receipt else 'CANCELLED')
+
+    def test_approved_production_cancels_when_transactions_are_reconciled(self):
+        from inventory.models import BillOfMaterial, BillOfMaterialItem, InventorySettings, Product, ProductionOrder
+
+        InventorySettings.objects.filter(company=self.company).update(manufacturing_enabled=True)
+        finished = Product.objects.create(company=self.company, category=self.cat, base_unit=self.unit,
+                                          sku='FINISHED', name='Finished', product_type='FINISHED')
+        bom = BillOfMaterial.objects.create(company=self.company, product=finished, version='QA', output_quantity=1, is_approved=True)
+        BillOfMaterialItem.objects.create(company=self.company, bom=bom, product=self.product, quantity=1)
+        wip = WarehouseLocation.objects.create(company=self.company, warehouse=self.wh, code='WIP', kind='WIP')
+        order = ProductionOrder.objects.create(company=self.company, bom=bom, reference='QA-ORDER',
+                                               quantity=1, storage=self.loc, wip=wip, status='APPROVED')
+        self.post('OPEN', 'OPENING', '1')
+        _, reserve = self.post('RESERVE', 'PROD_RESERVE', '1', production=order)
+        cancel = reverse('inventory_production_action', args=[order.pk, 'cancel'])
+        self.assertContains(self.client.get(reverse('inventory_manufacturing')), 'Cancel order')
+        self.assertContains(self.client.post(cancel, follow=True), 'Release the remaining material reservations')
+        order.refresh_from_db()
+        self.assertEqual(order.status, 'APPROVED')
+        self.post('RELEASE', 'PROD_RELEASE', '1', production=order, source=reserve)
+        self.client.post(cancel)
+        order.refresh_from_db()
+        self.assertEqual(order.status, 'CANCELLED')
+        self.client.post(reverse('inventory_settings'), {'is_enabled': 'on'})
+        self.assertFalse(InventorySettings.objects.get(company=self.company).manufacturing_enabled)
+
+    def test_purchase_receipts_show_newest_page_and_export_all_scoped_lines(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from purchase_orders.models import PurchaseOrder, PurchaseOrderItem
+        from vendors.models import Vendor
+
+        today = timezone.localdate()
+        vendor = Vendor.objects.create(company=self.company, name='Supplier')
+        older = PurchaseOrder.objects.create(company=self.company, vendor=vendor, document_number='PO-OLDER',
+                                            document_date=today - timedelta(days=1), status='ISSUED', created_by=self.admin)
+        newer = PurchaseOrder.objects.create(company=self.company, vendor=vendor, document_number='PO-NEWEST',
+                                            document_date=today, status='ISSUED', created_by=self.admin)
+        PurchaseOrderItem.objects.bulk_create([
+            PurchaseOrderItem(purchase_order=older, product=self.product, description='Part', quantity=1, unit=self.unit.code)
+            for _ in range(101)
+        ])
+        row = PurchaseOrderItem.objects.create(purchase_order=newer, product=self.product, description='Part',
+                                              quantity=3, unit=self.unit.code, unit_price=10)
+        self.post('RECEIPT', 'GRN', '2', po_item=row)
+        url = reverse('inventory_reports')
+        first = self.client.get(url, {'report': 'purchases'})
+        self.assertEqual(first.context['rows'][0][0], 'PO-NEWEST')
+        self.assertEqual(first.context['rows'][0][3], 2)
+        last = self.client.get(url, {'report': 'purchases', 'page': '5'})
+        self.assertEqual(len(last.context['rows']), 2)
+        download = self.client.get(url, {'report': 'purchases', 'format': 'csv'})
+        lines = b''.join(download.streaming_content).splitlines()
+        self.assertEqual(len(lines), 103)
+        self.assertTrue(lines[1].startswith(b'PO-NEWEST,'))
+
     def test_weighted_average_and_issue(self):
         self.post('OPEN','OPENING','10',unit_cost=Decimal('2'))
         self.post('IN','ADJUST_IN','10',unit_cost=Decimal('4'))

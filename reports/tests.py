@@ -7,7 +7,7 @@ from companies.models import Company, Membership
 from clients.models import Client
 from invoices.models import Invoice
 from payments.models import InvoicePayment
-from .views import _safe_csv
+from .csv import safe_csv_cell
 
 User = get_user_model()
 
@@ -60,10 +60,10 @@ class CompanyReportTests(TestCase):
         self.assertNotIn(b"9900.00", content)
 
     def test_csv_formula_prefix_is_neutralized(self):
-        self.assertEqual(_safe_csv("=HYPERLINK(1)"), "'=HYPERLINK(1)")
-        self.assertEqual(_safe_csv("  =HYPERLINK(1)"), "'  =HYPERLINK(1)")
-        self.assertEqual(_safe_csv("\n=1+1"), "'\n=1+1")
-        self.assertEqual(_safe_csv("\t@SUM(A1:A2)"), "'\t@SUM(A1:A2)")
+        self.assertEqual(safe_csv_cell("=HYPERLINK(1)"), "'=HYPERLINK(1)")
+        self.assertEqual(safe_csv_cell("  =HYPERLINK(1)"), "'  =HYPERLINK(1)")
+        self.assertEqual(safe_csv_cell("\n=1+1"), "'\n=1+1")
+        self.assertEqual(safe_csv_cell("\t@SUM(A1:A2)"), "'\t@SUM(A1:A2)")
 
     def test_csv_rejects_invalid_date_range(self):
         self.activate(self.admin, self.admin_membership)

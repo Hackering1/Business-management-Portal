@@ -51,3 +51,20 @@ class ClientGstinValidationTests(TestCase):
   form=ClientForm({"name":"GST Customer","gstin":"NOT-A-GSTIN","is_active":"on"},company=company)
   self.assertFalse(form.is_valid())
   self.assertIn("gstin",form.errors)
+
+
+class ClientHistoryTests(TestCase):
+    def test_delete_message_covers_clients_linked_only_to_an_invoice(self):
+        from core.testing import join, login, make_company, make_user
+        from django.utils import timezone
+        from invoices.models import Invoice
+
+        company = make_company()
+        admin = make_user('history-test-admin')
+        client = Client.objects.create(company=company, name='Client with invoice only')
+        browser = login(admin, join(admin, company, Membership.Role.ADMIN))
+        Invoice.objects.create(company=company, client=client, document_number='QA-INV',
+                               document_date=timezone.localdate(), created_by=admin)
+        response = browser.post(reverse('client_delete', args=[client.pk]), follow=True)
+        self.assertContains(response, 'This client has linked business records.')
+        self.assertTrue(Client.objects.filter(pk=client.pk).exists())

@@ -1,1 +1,20 @@
-{% extends "base.html" %}{% block title %}Barcode and QR{% endblock %}{% block content %}<div class="page-heading">{% include "ui/page_title.html" with title="Barcode and QR lookup" description="Scan a label with a USB scanner or enter a SKU or code. Search is limited to the active company." only %}</div><section class="panel-card"><form method="get" class="d-flex gap-2"><input class="form-control" name="code" value="{{ code }}" autofocus placeholder="Scan or enter code"><button class="btn btn-primary">Find</button></form>{% if batch %}<p class="mt-3">Batch: {{ batch }} · Expiry {{ batch.expires_on|default_if_none:'—' }} <a href="{% url 'inventory_product_detail' batch.product_id %}">Product</a> · <a href="{% url 'inventory_barcode_label' 'batch' batch.pk %}">Label PDF</a></p>{% endif %}{% for product in products %}<p class="mt-3"><a href="{% url 'inventory_product_detail' product.pk %}">{{ product }}</a> · <a href="{% url 'inventory_barcode_label' 'product' product.pk %}">Label PDF</a></p>{% empty %}{% if code and not batch %}<p class="mt-3">No matching active product.</p>{% endif %}{% endfor %}</section>{% endblock %}
+{% extends "base.html" %}
+{% block title %}Barcode and QR{% endblock %}
+{% block content %}
+<div class="page-heading">{% include "ui/page_title.html" with title="Barcode and QR lookup" only %}</div>
+<section class="panel-card">
+  <form method="get" class="d-flex gap-2">
+    <input class="form-control" name="code" value="{{ code }}" aria-label="SKU, barcode or QR" placeholder="Scan or enter a code">
+    <button class="btn btn-primary">Find</button>
+  </form>
+  {% if ambiguous %}<p class="alert alert-info mt-3">More than one product uses this code. Choose the product below and use its printed barcode for stock transactions.</p>{% endif %}
+  {% if batch %}
+    <p class="mt-3">{{ batch }} · Expiry {{ batch.expires_on|default_if_none:'—' }} <a href="{% url 'inventory_product_detail' batch.product_id %}">View product</a> · <a href="{% url 'inventory_barcode_label' 'batch' batch.pk %}">Download label</a></p>
+  {% endif %}
+  {% for product in products %}
+    <p class="mt-3"><a href="{% url 'inventory_product_detail' product.pk %}">{{ product }}</a>{% if product.product_code %} · Product code {{ product.product_code }}{% endif %} · <a href="{% url 'inventory_barcode_label' 'product' product.pk %}">Download label</a></p>
+  {% empty %}
+    {% if code and not batch %}<p class="mt-3">No matching active product.</p>{% endif %}
+  {% endfor %}
+</section>
+{% endblock %}

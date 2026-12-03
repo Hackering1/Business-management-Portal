@@ -85,8 +85,16 @@ def set_active(request, model, pk, active):
         if not active:
             if isinstance(obj, Product):
                 from .models import StockBalance, StockLine, BillOfMaterial, BillOfMaterialItem
-                if StockBalance.objects.filter(company=company,product=obj,quantity__gt=0).exists() or StockLine.objects.filter(company=company,product=obj,document__status__in=['DRAFT','APPROVED']).exists() or StockLine.objects.filter(company=company,product=obj,document__status='POSTED',document__kind='TRANSFER_SEND').exists() or BillOfMaterial.objects.filter(company=company,product=obj,is_approved=True).exists() or BillOfMaterialItem.objects.filter(company=company,product=obj,bom__is_approved=True).exists():
-                    raise ValidationError('Product is referenced by active stock, transfer or manufacturing history; retain it.')
+                from .operations import in_transit_lines
+                if StockBalance.objects.filter(company=company, product=obj, quantity__gt=0).exists():
+                    raise ValidationError('Clear the remaining stock before deactivating this product.')
+                if StockLine.objects.filter(company=company, product=obj, document__status__in=['DRAFT', 'APPROVED']).exists():
+                    raise ValidationError('Post or cancel pending stock transactions for this product first.')
+                if in_transit_lines(company, product=obj).exists():
+                    raise ValidationError('Receive or return the remaining in-transit stock before deactivating this product.')
+                if (BillOfMaterial.objects.filter(company=company, product=obj, is_approved=True).exists()
+                        or BillOfMaterialItem.objects.filter(company=company, product=obj, bom__is_approved=True).exists()):
+                    raise ValidationError('An approved bill of materials uses this product. Keep it active for manufacturing.')
             if isinstance(obj, ProductCategory) and (obj.children.filter(is_active=True).exists() or obj.products.filter(is_active=True).exists()):
                 raise ValidationError('Deactivate or move active child categories and products first.')
             if isinstance(obj, UnitOfMeasure) and obj.products.filter(is_active=True).exists():
