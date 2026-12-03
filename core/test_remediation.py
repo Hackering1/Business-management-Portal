@@ -198,6 +198,15 @@ class ControlledRemediationTests(TestCase):
         logo = self.http.get(reverse("company_logo"))
         self.assertTrue(b"".join(logo.streaming_content).startswith(b"\x89PNG"))
         self.assertEqual(HttpClient().get(reverse("company_logo")).status_code, 302)
+        workspace_logo = reverse("company_workspace_logo", args=[self.company.pk])
+        dashboard = self.http.get(reverse("dashboard"))
+        self.assertContains(dashboard, workspace_logo)
+        self.assertContains(dashboard, "Business Management is Portal Powered by TechNext")
+        logo = self.http.get(workspace_logo)
+        self.assertEqual(logo["Content-Type"], "image/png")
+        self.assertTrue(b"".join(logo.streaming_content).startswith(b"\x89PNG"))
+        self.assertEqual(self.http.get(reverse("company_workspace_logo", args=[self.company.pk + 1])).status_code, 404)
+        self.assertEqual(HttpClient().get(workspace_logo).status_code, 302)
 
 
 def settings_media_url(name):

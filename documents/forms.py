@@ -1,6 +1,7 @@
 from uuid import uuid4
 
 from django import forms
+from django.urls import reverse
 from django.utils import timezone
 from companies.constants import INDIAN_STATE_CHOICES
 
@@ -96,7 +97,22 @@ class DocumentItemFormMixin:
         return value
 
 
+class PartySelect(forms.Select):
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        option = super().create_option(name, value, label, selected, index, subindex, attrs)
+        party = getattr(value, "instance", None)
+        if party is not None:
+            option["attrs"]["data-party-edit-url"] = reverse(f"{name}_edit", args=[party.pk])
+        return option
+
+
 class FinancialDocumentFormMixin:
+    def allow_party_edit(self):
+        for name in ("client", "vendor"):
+            field = self.fields.get(name)
+            if field is not None:
+                field.widget = PartySelect(attrs=field.widget.attrs, choices=field.choices)
+
     class Meta:
         fields = ["document_date", "place_of_supply_state_code", "terms", "notes"]
         widgets = {

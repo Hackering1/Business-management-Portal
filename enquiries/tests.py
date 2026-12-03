@@ -25,40 +25,27 @@ class EnquiryTenantTests(TestCase):
         session["active_membership_id"] = membership.pk
         session.save()
 
-    def test_staff_create_enquiry(self):
+    def test_retired_screens_redirect_and_cannot_create_or_change_records(self):
+        record = Enquiry.objects.create(company=self.company, enquiry_number="ENQ-LEGACY",
+                                        title="Historical enquiry", client=self.client_record, created_by=self.staff)
         self.activate(self.staff_m)
-        response = self.client.post(reverse("enquiry_create"), {
-            "title": "Website redesign", "client": self.client_record.pk,
-            "status": "NEW", "priority": "NORMAL",
-        })
-        self.assertEqual(response.status_code, 302)
-        self.assertTrue(Enquiry.objects.filter(company=self.company, created_by=self.staff, title="Website redesign").exists())
+        for name, args in (("enquiry_list", []), ("enquiry_create", []),
+                           ("enquiry_detail", [record.pk]), ("enquiry_edit", [record.pk]),
+                           ("enquiry_delete", [record.pk])):
+            with self.subTest(name=name):
+                url = reverse(name, args=args)
+                self.assertRedirects(self.client.get(url), reverse("quotation_list"))
+                self.assertEqual(self.client.post(url, {"title": "New title"}).status_code, 405)
+        self.assertEqual(list(Enquiry.objects.values_list("title", flat=True)), ["Historical enquiry"])
 
-    def test_foreign_company_client_rejected(self):
+    def test_historical_download_cannot_cross_company_or_bypass_staff_scope(self):
+        foreign = Enquiry.objects.create(company=self.other, enquiry_number="ENQ-FOREIGN", title="Foreign",
+                                         client=self.foreign_client, created_by=self.admin)
+        peer = Enquiry.objects.create(company=self.company, enquiry_number="ENQ-PEER", title="Peer",
+                                      client=self.client_record, created_by=self.admin)
         self.activate(self.staff_m)
-        response = self.client.post(reverse("enquiry_create"), {"title": "Invalid", "client": self.foreign_client.pk})
-        self.assertEqual(response.status_code, 200)
-        self.assertFalse(Enquiry.objects.filter(title="Invalid").exists())
-
-    def test_staff_only_sees_created_or_assigned(self):
-        own = Enquiry.objects.create(company=self.company, enquiry_number="ENQ-2026-OWN", title="Own", client=self.client_record, created_by=self.staff)
-        other = Enquiry.objects.create(company=self.company, enquiry_number="ENQ-2026-OTHER", title="Other", client=self.client_record, created_by=self.admin)
-        self.activate(self.staff_m)
-        response = self.client.get(reverse("enquiry_list"))
-        self.assertContains(response, own.title)
-        self.assertNotContains(response, other.title)
-
-    def test_foreign_company_enquiry_is_404(self):
-        foreign = Enquiry.objects.create(company=self.other, enquiry_number="ENQ-2026-FOREIGN", title="Foreign", client=self.foreign_client, created_by=self.admin)
-        self.activate(self.admin_m)
-        self.assertEqual(self.client.get(reverse("enquiry_detail", args=[foreign.pk])).status_code, 404)
-
-    def test_staff_cannot_edit_another_staff_members_enquiry(self):
-        other_user = User.objects.create_user(username="other-staff", email="other-staff@example.com", password="Strong-pass-123")
-        Membership.objects.create(user=other_user, company=self.company, role=Membership.Role.STAFF)
-        record = Enquiry.objects.create(company=self.company, enquiry_number="ENQ-2026-NOTMINE", title="Not mine", client=self.client_record, created_by=other_user)
-        self.activate(self.staff_m)
-        self.assertEqual(self.client.get(reverse("enquiry_edit", args=[record.pk])).status_code, 404)
+        for record in (foreign, peer):
+            self.assertEqual(self.client.post(reverse("enquiry_download_pdf", args=[record.pk])).status_code, 404)
 
     def test_company_user_can_download_enquiry_pdf(self):
         record = Enquiry.objects.create(

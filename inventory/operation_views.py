@@ -134,7 +134,12 @@ def tools(request):
 @inventory_required()
 @require_GET
 def stock(request):
-    qs=StockBalance.objects.filter(company=request.active_company,location__in=access_locations(request)).select_related('product__base_unit','location__warehouse','batch').filter(quantity__gt=0)
+    # Company-wide stock visibility does not grant transaction access or expose stock value.
+    warehouses = Warehouse.objects.filter(company=request.active_company)
+    qs = StockBalance.objects.filter(
+        company=request.active_company, location__company=request.active_company,
+        location__warehouse__in=warehouses, quantity__gt=0,
+    ).select_related('product__base_unit', 'location__warehouse', 'batch')
     q=request.GET.get('q','').strip()[:100]
     if q:qs=qs.filter(Q(product__sku__icontains=q)|Q(product__name__icontains=q)|Q(batch__number__icontains=q))
     warehouse = selectable_id(request.GET.get('warehouse', ''))
@@ -148,13 +153,13 @@ def stock(request):
     return render(request, 'inventory/stock.html', {
         'page_obj': page(request, qs.order_by('product__sku', 'location_id', 'batch_id', 'pk')),
         'q': q, 'manage': can_manage(request), 'product': product,
-        'warehouse_id': warehouse, 'warehouses': access_warehouses(request),
+        'warehouse_id': warehouse, 'warehouses': warehouses,
     })
 
 @inventory_required()
 @require_GET
 def ledger(request):
-    qs=StockMovement.objects.filter(company=request.active_company,balance__location__in=access_locations(request)).select_related('balance__product','balance__location','line__document','balance__batch')
+    qs=StockMovement.objects.filter(company=request.active_company,balance__location__in=access_locations(request),line__document__in=accessible_documents(request)).select_related('balance__product','balance__location','line__document','balance__batch')
     return render(request,'inventory/ledger.html',dict(page_obj=page(request,qs),manage=can_manage(request)))
 
 @inventory_required()

@@ -2,6 +2,21 @@
   const form = document.querySelector("[data-document-editor]");
   if (!form) return;
 
+  for (const party of form.querySelectorAll("[data-party-field]")) {
+    const select = party.querySelector("select");
+    const actions = party.querySelector("[data-party-actions]");
+    if (!select || !actions) continue;
+    const editLink = actions.querySelector("[data-party-edit]");
+    const syncEditLink = () => {
+      const url = select.selectedOptions[0]?.dataset.partyEditUrl;
+      actions.hidden = !url;
+      if (url) editLink.href = url;
+      else editLink.removeAttribute("href");
+    };
+    select.addEventListener("change", syncEditLink);
+    syncEditLink();
+  }
+
   const add = form.querySelector("#add-line-item");
   const container = form.querySelector("#line-items");
   const template = form.querySelector("#empty-line-form");

@@ -51,9 +51,9 @@ class ERPWorkflowTests(TestCase):
     def test_search_and_document_center_reuse_workspace_scope(self):
         http = login(self.staff, self.staff_membership)
         response = http.get(reverse("workspace_search"), {"q": "atlas"})
-        for visible in ("Atlas client", "Atlas vendor", "Atlas discovery", "ATLAS-OWN"):
+        for visible in ("Atlas client", "Atlas vendor", "ATLAS-OWN"):
             self.assertContains(response, visible)
-        for hidden in ("Private Atlas client", "Atlas internal enquiry", "ATLAS-PEER", "ATLAS-FOREIGN"):
+        for hidden in ("Private Atlas client", "Atlas discovery", "Atlas internal enquiry", "ATLAS-PEER", "ATLAS-FOREIGN"):
             self.assertNotContains(response, hidden)
         response = http.get(reverse("document_center"))
         self.assertContains(response, "ATLAS-OWN")
@@ -63,7 +63,8 @@ class ERPWorkflowTests(TestCase):
     def test_document_draft_prefills_only_visible_choices(self):
         staff = login(self.staff, self.staff_membership)
         response = staff.get(reverse("enquiry_detail", args=[self.enquiry.pk]))
-        self.assertContains(response, f'{reverse("quotation_create")}?enquiry={self.enquiry.pk}')
+        self.assertRedirects(response, reverse("quotation_list"))
+        self.assertEqual(staff.post(reverse("enquiry_create")).status_code, 405)
 
         form = staff.get(reverse("quotation_create"), {"enquiry": self.enquiry.pk}).context["form"]
         self.assertEqual(form.initial["enquiry"], self.enquiry.pk)
@@ -76,6 +77,23 @@ class ERPWorkflowTests(TestCase):
         self.assertNotIn("client", form.initial)
         form = staff.get(reverse("purchase_order_create"), {"vendor": self.vendor.pk}).context["form"]
         self.assertEqual(form.initial["vendor"], self.vendor.pk)
+
+    def test_draft_editors_offer_scoped_party_dropdowns_and_edit_links(self):
+        admin = login(self.admin, self.admin_membership)
+        staff = login(self.staff, self.staff_membership)
+        for document, party, field in (
+            ("quotation", self.party, "client"),
+            ("invoice", self.party, "client"),
+            ("purchase_order", self.vendor, "vendor"),
+        ):
+            with self.subTest(document=document):
+                page = reverse(f"{document}_create")
+                edit_url = reverse(f"{field}_edit", args=[party.pk])
+                response = admin.get(page)
+                self.assertContains(response, f'data-party-edit-url="{edit_url}"')
+                self.assertContains(response, f'name="{field}"')
+                self.assertNotContains(staff.get(page), "data-party-edit-url")
+                self.assertNotContains(response, self.foreign_party.name)
 
     def test_draft_pdf_preview_is_inline_read_only_and_scoped(self):
         http = login(self.staff, self.staff_membership)

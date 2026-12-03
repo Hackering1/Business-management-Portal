@@ -16,7 +16,7 @@ class QuotationForm(FinancialDocumentFormMixin, forms.ModelForm):
             "subject": forms.TextInput(attrs={"class": "form-control"}),
             "valid_until": forms.DateInput(attrs={"type": "date", "class": "form-control"}),
             "client": forms.Select(attrs={"class": "form-select"}),
-            "enquiry": forms.Select(attrs={"class": "form-select"}),
+            "enquiry": forms.HiddenInput(),
         }
 
     def __init__(self, *args, company=None, staff_user=None, **kwargs):
@@ -41,12 +41,20 @@ class QuotationForm(FinancialDocumentFormMixin, forms.ModelForm):
         enquiry = cleaned.get("enquiry")
         client = cleaned.get("client")
         if enquiry and client and enquiry.client_id != client.pk:
-            self.add_error("enquiry", "The selected enquiry belongs to a different client.")
+            if enquiry.pk == self.instance.enquiry_id:
+                cleaned["enquiry"] = None
+            else:
+                self.add_error("enquiry", "The selected enquiry belongs to a different client.")
         valid_until = cleaned.get("valid_until")
         document_date = cleaned.get("document_date")
         if valid_until and document_date and valid_until < document_date:
             self.add_error("valid_until", "Validity date cannot be earlier than the quotation date.")
         return cleaned
+
+    def save(self, commit=True):
+        if self.instance.enquiry_id and "enquiry" not in self.fields and "client" in self.changed_data:
+            self.instance.enquiry_id = None
+        return super().save(commit=commit)
 
 
 class QuotationItemForm(DocumentItemFormMixin, forms.ModelForm):

@@ -334,6 +334,21 @@ def company_logo(request):
     raise Http404("Company logo is unavailable.")
 
 
+@company_required
+@require_safe
+def company_workspace_logo(request, company_id):
+    from documents.branding import image_buffer, prepared_image
+
+    if company_id != request.active_company.pk:
+        raise Http404("Company logo is unavailable.")
+    image = prepared_image(request.active_company.logo)
+    if image is None:
+        raise Http404("Company logo is unavailable.")
+    response = FileResponse(image_buffer(image), content_type="image/png")
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
 @roles_required(Membership.Role.ADMIN, Membership.Role.MANAGER)
 def company_settings(request):
     settings_obj, _ = CompanyDocumentSettings.objects.get_or_create(company=request.active_company)

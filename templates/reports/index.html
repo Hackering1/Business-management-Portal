@@ -23,21 +23,12 @@
   <div class="metric-card"><div class="metric-top">Payments received <span class="metric-icon metric-icon-success"><i class="bi bi-wallet2" aria-hidden="true"></i></span></div><strong>₹ {{ payments_received|floatformat:"2g" }}</strong><small>By payment date</small></div>
   <div class="metric-card"><div class="metric-top">Outstanding <span class="metric-icon metric-icon-warning"><i class="bi bi-hourglass-split" aria-hidden="true"></i></span></div><strong>₹ {{ outstanding|floatformat:"2g" }}</strong><small>Current balance on invoices in range</small></div>
 </section>
-<div class="report-grid ui-section">
-  <section class="panel-card" aria-labelledby="monthly-values">
-    <header class="panel-head"><div><h2 id="monthly-values">Monthly invoiced value</h2><p>Issued invoices grouped by invoice month</p></div></header>
-    {% for row in monthly_invoices %}
-      <div class="report-bar-row"><div class="report-value"><span>{{ row.label }}</span><strong>₹ {{ row.total|floatformat:"2g" }}</strong></div><div class="report-track" aria-hidden="true"><div class="report-fill" style="width:{{ row.bar_width }}%"></div></div></div>
-    {% empty %}{% include "ui/empty.html" with title="No issued invoices in this period." icon="bar-chart-line" %}{% endfor %}
-  </section>
-  <section class="panel-card" aria-labelledby="enquiry-pipeline">
-    <header class="panel-head"><div><h2 id="enquiry-pipeline">Enquiry pipeline</h2><p>{{ enquiry_count }} enquiries created in this period</p></div></header>
-    <dl class="report-stats">
-      {% for row in enquiry_status %}<div><dt>{{ row.label }}</dt><dd>{{ row.count }}</dd></div>{% endfor %}
-    </dl>
-    {% if not enquiry_status %}{% include "ui/empty.html" with title="No enquiries in this period." icon="inbox" %}{% endif %}
-  </section>
-</div>
+<section class="panel-card ui-section" aria-labelledby="monthly-values">
+  <header class="panel-head"><div><h2 id="monthly-values">Monthly invoiced value</h2><p>Issued invoices grouped by invoice month</p></div></header>
+  {% for row in monthly_invoices %}
+    <div class="report-bar-row"><div class="report-value"><span>{{ row.label }}</span><strong>₹ {{ row.total|floatformat:"2g" }}</strong></div><div class="report-track" aria-hidden="true"><div class="report-fill" style="width:{{ row.bar_width }}%"></div></div></div>
+  {% empty %}{% include "ui/empty.html" with title="No issued invoices in this period." icon="bar-chart-line" %}{% endfor %}
+</section>
 <div class="report-grid report-grid-triple ui-section">
   <section class="panel-card">
     <h2 class="ui-section-title">Quotation performance</h2><strong class="report-figure">{{ conversion_rate }}%</strong>
@@ -50,7 +41,7 @@
   </section>
   <section class="panel-card">
     <h2 class="ui-section-title">Activity volume</h2>
-    <dl class="report-stats"><div><dt>Payments received</dt><dd>{{ payment_count }}</dd></div><div><dt>Quotations reviewed</dt><dd>{{ quotation_count }}</dd></div><div><dt>Enquiries</dt><dd>{{ enquiry_count }}</dd></div></dl>
+    <dl class="report-stats"><div><dt>Payments received</dt><dd>{{ payment_count }}</dd></div><div><dt>Quotations reviewed</dt><dd>{{ quotation_count }}</dd></div></dl>
   </section>
 </div>
 <section class="panel-card table-panel" aria-labelledby="top-clients">

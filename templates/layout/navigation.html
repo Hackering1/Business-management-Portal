@@ -9,6 +9,9 @@
     </a>
     <button type="button" class="sidebar-close" aria-label="Close navigation" data-nav-dismiss><i class="bi bi-x-lg" aria-hidden="true"></i></button>
   </div>
+  {% if portal_shell.mode == "workspace" and active_company.logo %}
+    <div class="workspace-brand"><img src="{% url 'company_workspace_logo' active_company.pk %}" alt="{{ active_company.name }} logo"></div>
+  {% endif %}
   <nav class="sidebar-nav" aria-label="Main navigation">
     {% for group in portal_shell.groups %}
       <div class="side-group">

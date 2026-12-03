@@ -52,7 +52,6 @@
   <section class="panel-card" aria-labelledby="start-work-title">
     <div class="panel-head"><h2 id="start-work-title">Start an operation</h2></div>
     <ul class="erp-action-list">
-      <li><a href="{% url 'enquiry_create' %}"><span>Log an enquiry</span><i class="bi bi-plus-lg" aria-hidden="true"></i></a></li>
       <li><a href="{% url 'quotation_create' %}"><span>Prepare a quotation</span><i class="bi bi-plus-lg" aria-hidden="true"></i></a></li>
       <li><a href="{% url 'purchase_order_create' %}"><span>Create a purchase order</span><i class="bi bi-plus-lg" aria-hidden="true"></i></a></li>
       {% if can_manage %}<li><a href="{% url 'payment_create' %}"><span>Record a payment</span><i class="bi bi-plus-lg" aria-hidden="true"></i></a></li>{% endif %}
@@ -114,28 +113,18 @@
   </div>
 </section>
 
-<div class="dash-grid dash-grid-even ui-section">
-  <section class="panel-card" aria-labelledby="quote-mix-title">
-    <div class="panel-head"><div><h2 id="quote-mix-title">Quotation pipeline</h2><p>All quotations by status</p></div></div>
-    {% if dash.quotation_mix %}
-      <div class="split-row">{% for row in dash.quotation_mix %}
-        <div class="split-item"><div class="split-meta"><span>{{ row.label }}</span><strong>{{ row.count }}</strong></div><div class="split-track" aria-hidden="true"><div class="split-fill is-{{ row.tone }}" style="width: {{ row.pct }}%"></div></div></div>
-      {% endfor %}</div>
-    {% else %}{% include "ui/empty.html" with title="No quotations yet" icon="file-earmark-text" only %}{% endif %}
-  </section>
-  <section class="panel-card" aria-labelledby="enq-mix-title">
-    <div class="panel-head"><div><h2 id="enq-mix-title">Enquiry pipeline</h2><p>Enquiries by status</p></div></div>
-    {% if dash.enquiry_mix %}
-      <div class="split-row">{% for row in dash.enquiry_mix %}
-        <div class="split-item"><div class="split-meta"><span>{{ row.label }}</span><strong>{{ row.count }}</strong></div><div class="split-track" aria-hidden="true"><div class="split-fill is-{{ row.tone }}" style="width: {{ row.pct }}%"></div></div></div>
-      {% endfor %}</div>
-    {% else %}{% include "ui/empty.html" with title="No enquiries yet" icon="inbox" only %}{% endif %}
-  </section>
-</div>
+<section class="panel-card ui-section" aria-labelledby="quote-mix-title">
+  <div class="panel-head"><div><h2 id="quote-mix-title">Quotation pipeline</h2><p>All quotations by status</p></div></div>
+  {% if dash.quotation_mix %}
+    <div class="split-row">{% for row in dash.quotation_mix %}
+      <div class="split-item"><div class="split-meta"><span>{{ row.label }}</span><strong>{{ row.count }}</strong></div><div class="split-track" aria-hidden="true"><div class="split-fill is-{{ row.tone }}" style="width: {{ row.pct }}%"></div></div></div>
+    {% endfor %}</div>
+  {% else %}{% include "ui/empty.html" with title="No quotations yet" icon="file-earmark-text" only %}{% endif %}
+</section>
 
 <div class="dash-grid ui-section">
   <section class="panel-card recent-panel" aria-labelledby="recent-title">
-    <div class="panel-head"><div><h2 id="recent-title">Recently updated</h2><p>Latest changes to enquiries and business documents.</p></div></div>
+    <div class="panel-head"><div><h2 id="recent-title">Recently updated</h2><p>Latest changes to business documents.</p></div></div>
     {% if recent_records %}
     <ul class="activity-list">
       {% for record in recent_records %}
@@ -148,7 +137,7 @@
       {% endfor %}
     </ul>
     {% else %}
-      {% include "ui/empty.html" with title="No recent records" description="Enquiries and documents appear here when they’re created or updated." icon="inbox" %}
+      {% include "ui/empty.html" with title="No recent records" description="Documents appear here when they’re created or updated." icon="inbox" %}
     {% endif %}
   </section>
   <section class="panel-card" aria-labelledby="debtors-title">

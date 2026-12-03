@@ -118,6 +118,34 @@ class OperationsTests(CatalogueCase):
         response = self.client.get(url, {'product': self.product.pk, 'warehouse': self.other_wh.pk})
         self.assertEqual(response.context['page_obj'].paginator.count, 0)
 
+    def test_staff_can_view_other_warehouse_stock_without_transaction_access(self):
+        from core.testing import login
+        from inventory.models import WarehouseAccess
+
+        self.post('MAIN-OPEN', 'OPENING', '8')
+        remote, _ = self.post('SECOND-OPEN', 'OPENING', '2', location=self.dest)
+        third_party = Warehouse.objects.create(company=self.other, code='PRIVATE', name='Other company')
+        WarehouseAccess.objects.create(company=self.company, warehouse=self.wh, membership=self.staff_membership)
+        staff = login(self.staff, self.staff_membership)
+
+        stock_page = staff.get(reverse('inventory_stock'), {'warehouse': self.other_wh.pk})
+        self.assertContains(stock_page, 'SECOND/B')
+        self.assertNotContains(stock_page, 'Stock value')
+        self.assertNotContains(stock_page, third_party.name)
+        second_detail = reverse('inventory_stock_document', args=[remote.pk])
+        self.assertContains(self.client.get(second_detail), 'SECOND-OPEN')
+        self.assertEqual(staff.get(second_detail).status_code, 404)
+        activity = staff.get(reverse('inventory_stock_documents'))
+        self.assertContains(activity, 'MAIN-OPEN')
+        self.assertNotContains(activity, 'SECOND-OPEN')
+
+        create = reverse('inventory_stock_document_add')
+        response = staff.get(create, {'kind': 'ADJUST_IN'})
+        formset = response.context['formset']
+        location_options = formset.forms[0].fields['location'].queryset
+        self.assertTrue(location_options.filter(pk=self.loc.pk).exists())
+        self.assertFalse(location_options.filter(pk=self.dest.pk).exists())
+
     def test_acknowledged_purchase_order_can_cancel_unless_it_has_stock_activity(self):
         from django.utils import timezone
         from purchase_orders.models import PurchaseOrder, PurchaseOrderItem
