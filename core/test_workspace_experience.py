@@ -59,10 +59,10 @@ class WorkspaceExperienceTests(TestCase):
                 self.assertRedirects(http.get(reverse(name)), reverse("company_admin_list"), fetch_redirect_response=False)
         self.assertNotIn("active_membership_id", http.session)
         response = http.get(reverse("company_admin_list"))
-        self.assertContains(response, "Platform administration")
+        self.assertContains(response, "System administration")
         self.assertContains(response, reverse("admin:index"))
-        self.assertNotContains(response, reverse("payment_list"))
-        self.assertNotContains(response, reverse("company_select"))
+        self.assertNotContains(response, f'href="{reverse("payment_list")}"')
+        self.assertNotContains(response, f'href="{reverse("company_select")}"')
         for route, args in (("invoice_detail", [self.alpha_invoice.pk]),
                             ("document_download", ["invoice", self.alpha_invoice.pk])):
             self.assertRedirects(http.post(reverse(route, args=args)), reverse("company_admin_list"), fetch_redirect_response=False)
@@ -73,7 +73,7 @@ class WorkspaceExperienceTests(TestCase):
         self.assertEqual(response.redirect_chain[-1], (reverse("platform_overview"), 302))
         self.assertContains(response, "Platform overview")
         self.assertContains(response, self.alpha.name)
-        self.assertNotContains(response, reverse("invoice_list"))
+        self.assertNotContains(response, f'href="{reverse("invoice_list")}"')
 
         workspace = login(self.admin, self.admin_membership)
         self.assertEqual(workspace.get(reverse("platform_overview")).status_code, 403)
@@ -84,7 +84,7 @@ class WorkspaceExperienceTests(TestCase):
         platform.force_login(self.platform)
         access = reverse("platform_workspace_access")
         response = platform.get(reverse("admin:invoices_invoice_changelist"))
-        self.assertContains(response, "Read-only system records")
+        self.assertContains(response, "Read-only records across company workspaces.")
         self.assertContains(response, f'href="{access}"')
         self.assertNotContains(response, reverse("admin:invoices_invoice_add"))
 

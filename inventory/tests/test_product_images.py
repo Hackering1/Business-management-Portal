@@ -36,7 +36,7 @@ class ImageTests(CatalogueCase):
         view = c.get(reverse('inventory_product_image_view', args=[second.pk]))
         self.assertEqual(view.status_code, 200)
         self.assertEqual(view['Cache-Control'], 'private, no-store')
-        view.close()
+        self.assertTrue(b''.join(view.streaming_content))
         self.assertEqual(c.post(reverse('inventory_product_image_remove', args=[second.pk])).status_code, 403)
         foreign = ProductImage.objects.create(company=self.other, product=self.other_product, image='private.png')
         self.assertEqual(c.get(reverse('inventory_product_image_view', args=[foreign.pk])).status_code, 404)

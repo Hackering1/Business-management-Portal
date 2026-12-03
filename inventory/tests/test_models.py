@@ -27,3 +27,10 @@ class ModelTests(CatalogueCase):
     def test_code_normalization_constraint(self):
         with self.assertRaises(IntegrityError), transaction.atomic():
             ProductCategory.objects.create(company=self.company, code='lower', name='Invalid')
+
+    def test_industry_independent_stock_types(self):
+        for kind in ('SPARE', 'CONSUMABLE', 'TOOL'):
+            item = Product(company=self.company, category=self.cat, base_unit=self.unit, name=kind, sku=kind, product_type=kind)
+            item.full_clean()
+            item.save()
+            self.assertEqual(Product.objects.get(pk=item.pk, company=self.company).product_type, kind)
