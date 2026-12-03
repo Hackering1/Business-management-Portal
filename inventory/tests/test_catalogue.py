@@ -1,10 +1,62 @@
 from django.urls import reverse
+from core.testing import join, login, make_company
+from companies.models import Membership
 from documents.models import AuditEvent
 from inventory.models import Product, ProductCategory, UnitOfMeasure
 from .helpers import CatalogueCase
 
 
 class CatalogueTests(CatalogueCase):
+    def test_first_product_guides_setup_and_returns_after_each_master(self):
+        fresh = make_company('Fresh inventory')
+        client = login(self.admin, join(self.admin, fresh, Membership.Role.ADMIN))
+        client.post(reverse('inventory_settings'), {'is_enabled': 'on'})
+        add_product = reverse('inventory_product_create')
+        category_setup = reverse('inventory_category_create') + '?setup=product'
+        unit_setup = reverse('inventory_unit_create') + '?setup=product'
+        response = client.get(add_product)
+        self.assertContains(response, category_setup)
+        self.assertContains(response, unit_setup)
+        self.assertNotContains(response, 'Save product')
+        response = client.post(category_setup, {'name': 'Spare parts', 'code': 'parts'}, follow=True)
+        self.assertNotContains(response, category_setup)
+        self.assertContains(response, unit_setup)
+        response = client.post(unit_setup, {'name': 'Pieces', 'code': 'pcs'}, follow=True)
+        self.assertContains(response, 'Save product')
+        category = ProductCategory.objects.get(company=fresh)
+        unit = UnitOfMeasure.objects.get(company=fresh)
+        response = client.post(add_product, self.product_data(category=category.pk, base_unit=unit.pk, product_type='SPARE'))
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(Product.objects.filter(company=fresh, sku='NEW-2', product_type='SPARE').exists())
+
+    def test_sku_and_product_code_share_the_workspace_lookup_namespace(self):
+        self.product.product_code = 'PART-REF'
+        self.product.save(update_fields=['product_code'])
+        for updates, field in (({'sku': 'part-ref'}, 'sku'), ({'product_code': 'local-1'}, 'product_code')):
+            response = self.client.post(reverse('inventory_product_create'), self.product_data(**updates))
+            self.assertIn(field, response.context['form'].errors)
+            self.assertContains(response, 'Another product already uses this value')
+        self.other_product.product_code = 'FOREIGN-ONLY'
+        self.other_product.save(update_fields=['product_code'])
+        response = self.client.post(reverse('inventory_product_create'), self.product_data(sku='FOREIGN-ONLY'))
+        self.assertEqual(response.status_code, 302)
+
+    def test_legacy_ambiguous_code_has_a_clear_recovery_path(self):
+        Product.objects.create(company=self.company, category=self.cat, base_unit=self.unit,
+                               name='Other product', sku='ANOTHER', product_code=self.product.sku,
+                               product_type='TRADING')
+        scan_url = reverse('inventory_scan_line')
+        self.assertEqual(self.client.get(scan_url, {'code': self.product.sku}).status_code, 409)
+        self.assertContains(self.client.get(reverse('inventory_barcodes'), {'code': self.product.sku}),
+                            'More than one product uses this code.')
+        response = self.client.get(scan_url, {'code': f'INV:{self.company.pk}:{self.product.pk}'})
+        self.assertEqual(response.json()['product'], self.product.pk)
+        response = self.client.post(
+            reverse('inventory_product_edit', args=[self.product.pk]),
+            self.product_data(sku=self.product.sku, name='Edited legacy product'),
+        )
+        self.assertEqual(response.status_code, 302)
+
     def test_create_product_and_audit(self):
         response = self.client.post(reverse('inventory_product_create'), self.product_data())
         self.assertEqual(response.status_code, 302)

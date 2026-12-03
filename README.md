@@ -2,7 +2,7 @@
 
 BizSuite is a Django business management portal for multiple companies. Platform administrators approve, suspend, and reactivate companies. Company workspaces include clients, vendors, enquiries, quotations, purchase orders, invoices, payments, reports, settings, team management, and audit history.
 
-This release retains the Phase 7 Invoice Template source and its committed PostgreSQL migrations. A new migration adds nullable document-email submission tracking. Earlier audit notes are retained in `AUDIT_FIXES.md` and `BizSuite_Phase6_Security_Enhancements_Report.md`.
+The portal uses PostgreSQL and stores committed schema migrations alongside each Django app.
 
 ## Windows setup in VS Code
 
@@ -111,25 +111,43 @@ company. Staff retain their existing record visibility and action limits.
 
 ## Upgrade an existing local installation
 
-Start Docker Desktop and open the existing `BizSuite` folder in VS Code. This
-folder contains `manage.py`, `compose.local.yml`, and the current `.env.local`.
-Extract the new release to a separate staging directory before copying its
-source over the existing project. The archive contains a top-level `BizSuite`
-directory and excludes local secrets, uploaded files, company logos, and data.
+Stop the web service and complete a coordinated database and media backup using
+the recovery instructions above. Stage the new source beside the existing
+installation and retain the current `.env.local`, data volumes, and previous
+source or image. Update the source, then run the following from the existing project.
 
 ```powershell
-$zip = Join-Path $env:USERPROFILE 'Downloads\TechNext_BizSuite_ERP_Release.zip'
-$stage = Join-Path ([IO.Path]::GetTempPath()) ('BizSuite-ERP-' + [guid]::NewGuid().ToString('N'))
-Expand-Archive -LiteralPath $zip -DestinationPath $stage
-Get-ChildItem -LiteralPath (Join-Path $stage 'BizSuite') -Force |
-    Copy-Item -Destination (Get-Location).Path -Recurse -Force
-docker compose --env-file .env.local -f compose.local.yml up -d --build web
+docker compose --env-file .env.local -f compose.local.yml stop web
+docker compose --env-file .env.local -f compose.local.yml build web
+docker compose --env-file .env.local -f compose.local.yml up -d --wait db cache mail
+docker compose --env-file .env.local -f compose.local.yml run --rm --no-deps web python manage.py migrate --plan
+docker compose --env-file .env.local -f compose.local.yml run --rm --no-deps web python manage.py migrate --noinput
+docker compose --env-file .env.local -f compose.local.yml run --rm --no-deps web python manage.py migrate --check
+docker compose --env-file .env.local -f compose.local.yml up -d web
 ```
 
-Open <http://127.0.0.1:18000/>. This release adds no migrations. For a fresh,
-empty installation, follow the Windows setup section above to create local
-configuration, run the existing migrations, and create a platform user.
+Continue only after each command succeeds. Inventory migration
+`0006_expand_product_types` enables Spare part, Consumable and Tool or equipment.
+If those types cannot be saved after an upgrade, confirm the web service and
+migration command use the same PostgreSQL database. Check
+`python manage.py showmigrations inventory` and correct the database target
+before running migrations. Keep the previous source and coordinated backup
+available for rollback.
 
-See [architecture and impact](docs/transformation/ARCHITECTURE_AND_IMPACT.md),
-[workflows and routes](docs/transformation/WORKFLOWS_AND_ROUTES.md), and
-[verification](docs/transformation/VERIFICATION.md) for evidence and screenshots.
+## Render release verification
+
+Verify in staging using the same build, database engine and storage layout as
+production. Apply and verify migrations before directing traffic to the new
+build. With Render pre-deploy support, use
+`python manage.py migrate --noinput && python manage.py migrate --check`
+as the pre-deploy command. Otherwise, use an authorized release operation
+against the same database before cutover. Set the health-check path to
+`/health/ready/`. It returns 200 when PostgreSQL has the required inventory
+migration and the configured Redis cache responds. It returns 503 when a
+required dependency is unavailable.
+
+Confirm the deployed commit, check readiness, and smoke-test workspace access,
+first-product setup, stock posting, a commercial document and the associated
+report. Use a staging mailbox for the optional live Graph diagnostic
+`python manage.py check_graph_email --recipient qa@example.test`.
+The command submits one message to the mailbox you specify.

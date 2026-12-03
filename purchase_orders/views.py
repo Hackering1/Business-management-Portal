@@ -52,17 +52,22 @@ def purchase_order_delete(request, pk):
 @require_POST
 def purchase_order_set_status(request, pk, status):
     from documents.services import record_history
-    allowed = {PurchaseOrder.Status.ACKNOWLEDGED, PurchaseOrder.Status.CANCELLED}
+    from inventory.operations import purchase_has_stock_history
+
+    allowed_from = {
+        PurchaseOrder.Status.ACKNOWLEDGED: {PurchaseOrder.Status.ISSUED},
+        PurchaseOrder.Status.CANCELLED: {PurchaseOrder.Status.ISSUED, PurchaseOrder.Status.ACKNOWLEDGED},
+    }
     with transaction.atomic():
         obj = get_object_or_404(
             PurchaseOrder.objects.select_for_update(),
             pk=pk,
             company=request.active_company,
         )
-        if obj.status != PurchaseOrder.Status.ISSUED or status not in allowed:
+        if obj.status not in allowed_from.get(status, ()):
             messages.error(request, "This purchase order status transition is not allowed.")
-        elif status == PurchaseOrder.Status.CANCELLED and __import__("inventory.operations",fromlist=["purchase_has_stock_history"]).purchase_has_stock_history(obj):
-            messages.error(request, "Purchase order has Inventory activity; direct cancellation is blocked for posted receipt history.")
+        elif status == PurchaseOrder.Status.CANCELLED and purchase_has_stock_history(obj):
+            messages.error(request, "Cancel any unposted receipts in Inventory first. Purchase orders with posted receipts cannot be cancelled here.")
         else:
             obj.status = status
             obj.updated_by = request.user

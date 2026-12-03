@@ -1,13 +1,12 @@
 """Existing workspace views for the inventory operations module."""
 from io import BytesIO
-import csv
 from decimal import Decimal
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import IntegrityError
-from django.db.models import Q, Sum, F, Count
-from django.http import FileResponse, HttpResponse, Http404, JsonResponse
+from django.db.models import Q, Sum, F
+from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 from django.utils import timezone
@@ -18,9 +17,10 @@ from reportlab.graphics import renderPDF
 from .models import (Product, Warehouse, WarehouseLocation, WarehouseAccess, ProductBatch, ProductUnit,
     StockDocument, StockLine, StockBalance, StockMovement, BillOfMaterial, BillOfMaterialItem, ProductionOrder)
 from .operation_forms import (WarehouseForm,LocationForm,AccessForm,BatchForm,ConversionForm,HeaderForm,LineFormSet,BOMForm,ComponentFormSet,ProductionForm)
-from .operations import (access_locations,access_warehouses,accessible_documents,active_manufacturing,posted,total,
-                         create_document,transition_document,valid_qty,pending_inventory)
+from .operations import (access_locations, access_warehouses, accessible_documents, active_manufacturing, posted, total,
+                         create_document, transition_document, valid_qty, check_production_reconciled, in_transit_lines)
 from .permissions import inventory_required, ADMIN, MANAGERS
+from .reporting import inventory_report
 from .services import catalogue_write,audit
 from .selectors import can_manage
 from companies.models import Membership
@@ -134,7 +134,15 @@ def document_add(request):
         try:doc=create_document(request,form,fs)
         except (ValidationError,IntegrityError) as exc:error(request,exc)
         else:messages.success(request,'Draft created; no stock changed.');return redirect('inventory_stock_document',pk=doc.pk)
-    return render(request,'inventory/operation_form.html',dict(title='New stock transaction',form=form,formset=fs,back='inventory_stock_documents',stock_help=True))
+    conversions = ProductUnit.objects.filter(
+        company=request.active_company, unit__is_active=True, product__is_active=True,
+    ).values_list('product_id', 'unit_id', 'factor')
+    return render(request, 'inventory/operation_form.html', {
+        'title': 'New stock transaction', 'form': form, 'formset': fs, 'back': 'inventory_stock_documents',
+        'stock_help': True, 'stock_conversions': {
+            f'{product}:{unit}': str(factor) for product, unit, factor in conversions
+        },
+    })
 
 @inventory_required()
 @require_GET
@@ -167,7 +175,7 @@ def document_pdf(request,pk):
 @inventory_required()
 @require_GET
 def barcode_lookup(request):
-    q=request.GET.get('code','').strip();batch=None
+    q=request.GET.get('code','').strip()[:200];batch=None
     if q.startswith('INV:'):
         parts=q.split(':')
         if len(parts)==3 and parts[1]==str(request.active_company.pk) and parts[2].isascii() and parts[2].isdigit() and len(parts[2])<19:
@@ -179,7 +187,9 @@ def barcode_lookup(request):
     products=Product.objects.filter(company=request.active_company,is_active=True)
     if q and not batch:products=products.filter(Q(sku__iexact=q)|Q(product_code__iexact=q))
     else:products=products.none()
-    return render(request,'inventory/barcodes.html',dict(code=q,products=products,batch=batch))
+    return render(request, 'inventory/barcodes.html', {
+        'code': q, 'products': products, 'batch': batch, 'ambiguous': products.count() > 1,
+    })
 
 @inventory_required()
 @require_GET
@@ -260,52 +270,27 @@ def production_action(request,pk,action):
             if action=='approve' and obj.status=='DRAFT':
                 if ProductionOrder.objects.filter(company=company,wip=obj.wip,status='APPROVED').exclude(pk=pk).exists() or StockBalance.objects.filter(company=company,location=obj.wip,quantity__gt=0).exists():raise ValidationError('WIP location must be empty and dedicated to this order.')
                 obj.status='APPROVED'
-            elif action=='cancel' and obj.status=='DRAFT':obj.status='CANCELLED'
+            elif action == 'cancel' and obj.status in ('DRAFT', 'APPROVED'):
+                if obj.status == 'APPROVED':
+                    check_production_reconciled(company, obj)
+                    if posted(company, production=obj, document__kind__in=('CONSUME', 'WASTE', 'OUTPUT')).exists():
+                        raise ValidationError('This order has recorded consumption, wastage or output. Complete it through Manufacturing.')
+                obj.status = 'CANCELLED'
             elif action=='complete' and obj.status=='APPROVED':
                 if total(posted(company,production=obj,document__kind='OUTPUT'))!=obj.quantity:raise ValidationError('Complete planned output first.')
-                if StockBalance.objects.filter(company=company,location=obj.wip,quantity__gt=0).exists():raise ValidationError('Reconcile remaining WIP materials first.')
-                if total(posted(company,production=obj,document__kind='PROD_RESERVE'))!=total(posted(company,production=obj,document__kind__in=['PROD_RELEASE','MATERIAL_ISSUE'])):raise ValidationError('Release remaining material reservations first.')
-                if StockLine.objects.filter(company=company,production=obj,document__status__in=['DRAFT','APPROVED']).exists():raise ValidationError('Resolve pending production transactions first.')
+                check_production_reconciled(company, obj)
                 obj.status='COMPLETE'
             else:raise ValidationError('Invalid production transition.')
             obj.save(update_fields=['status','updated_at']);audit(request,obj,'INVENTORY_PRODUCTION_STATUS',f'Production {obj.status}.')
     except (ValidationError,IntegrityError) as exc:error(request,exc)
+    else:
+        messages.success(request, f'Production order {obj.get_status_display().lower()}.')
     return redirect('inventory_manufacturing')
 
 @inventory_required(*MANAGERS)
 @require_GET
 def report(request):
-    company=request.active_company;locations=access_locations(request)
-    qs=StockBalance.objects.filter(company=company,location__in=locations).select_related('product','location','batch').filter(quantity__gt=0)
-    docs=accessible_documents(request);sent=posted(company,document__kind='TRANSFER_SEND',document__in=docs).select_related('product','location','destination')
-    transit=[]
-    for s in sent:
-        follow=posted(company,source=s,document__kind__in=['TRANSFER_RECEIVE','TRANSFER_RETURN']);remaining=s.quantity-total(follow)
-        if remaining:transit.append((s,remaining,s.posted_value-total(follow,'posted_value')))
-    if request.GET.get('format')=='csv':
-        response=HttpResponse(content_type='text/csv');response['Content-Disposition']='attachment; filename="inventory-stock.csv"';writer=csv.writer(response);writer.writerow(['SKU','Warehouse location','Batch','Condition','Quantity','Reserved','Available','Operational value INR'])
-        def safe(x):
-            x=str(x);return "'"+x if x[:1] in ('=','+','-','@','\t','\r') else x
-        for b in qs:writer.writerow([safe(b.product.sku),safe(b.location),safe(b.batch or ''),b.condition,b.quantity,b.reserved,b.available,b.value])
-        return response
-    expiry=qs.filter(batch__expires_on__isnull=False,batch__expires_on__lte=timezone.localdate()+__import__('datetime').timedelta(days=30)).order_by('batch__expires_on')
-    totals=qs.aggregate(value=Sum('value'))
-    stats=docs.filter(status='POSTED').values('kind').annotate(count=Count('id')).order_by('kind')
-    purchases=[];sales=[];production=[]
-    from purchase_orders.models import PurchaseOrderItem
-    from invoices.models import InvoiceItem
-    for item in PurchaseOrderItem.objects.filter(purchase_order__company=company,product__company=company,purchase_order__status__in=['ISSUED','ACKNOWLEDGED']).select_related('purchase_order','product')[:100]:
-        receipts=posted(company,po_item=item,document__kind='GRN',document__in=docs)
-        returns=posted(company,po_item=item,document__kind='SUPPLIER_RETURN',document__in=docs)
-        purchases.append((item,total(receipts),total(receipts,'damaged'),total(receipts,'rejected'),total(returns)))
-    for item in InvoiceItem.objects.filter(invoice__company=company,product__company=company,invoice__status='ISSUED').select_related('invoice','product')[:100]:
-        lines=posted(company,invoice_item=item,document__in=docs)
-        dispatch=total(lines.filter(document__kind='DISPATCH'));returns=total(lines.filter(document__kind='SALES_RETURN'));reserved=total(lines.filter(document__kind='RESERVE'))-total(lines.filter(document__kind__in=['RELEASE','DISPATCH']))
-        sales.append((item,reserved,dispatch,returns))
-    if active_manufacturing(company):
-        for order in ProductionOrder.objects.filter(company=company,storage__in=locations,wip__in=locations).select_related('bom__product')[:100]:
-            production.append((order,total(posted(company,production=order,document__kind='OUTPUT'))))
-    return render(request,'inventory/operation_reports.html',dict(value=totals['value'] or 0,transit=transit,expiry=expiry,stats=stats,purchases=purchases,sales=sales,production=production))
+    return inventory_report(request)
 
 @inventory_required()
 @require_GET
@@ -321,7 +306,12 @@ def scan_line(request):
             if batch:product=batch.product
     elif code and not code.startswith(('INV:','BAT:')):
         matches=list(Product.objects.filter(company=company,is_active=True).filter(Q(sku__iexact=code)|Q(product_code__iexact=code))[:2])
-        if len(matches)==1:product=matches[0]
+        if len(matches) == 1:
+            product = matches[0]
+        elif matches:
+            return JsonResponse({
+                'error': 'This code matches more than one product. Scan its printed barcode or choose the product from the list.'
+            }, status=409, headers={'Cache-Control': 'private, no-store'})
     if not product:return JsonResponse({'error':'No unique active-company match.'},status=404)
     response=JsonResponse({'product':product.pk,'batch':batch.pk if batch else None});response['Cache-Control']='private, no-store';return response
 
@@ -337,8 +327,8 @@ def master_status(request,kind,pk):
             locations=WarehouseLocation.objects.filter(company=company,warehouse=obj) if kind=='warehouses' else WarehouseLocation.objects.filter(company=company,pk=pk)
             if not activate:
                 if StockBalance.objects.filter(company=company,location__in=locations,quantity__gt=0).exists() or StockLine.objects.filter(company=company,document__status__in=['DRAFT','APPROVED']).filter(Q(location__in=locations)|Q(destination__in=locations)).exists() or ProductionOrder.objects.filter(company=company,status__in=['DRAFT','APPROVED']).filter(Q(storage__in=locations)|Q(wip__in=locations)).exists():raise ValidationError('Resolve stock and pending transactions before deactivating this warehouse or location.')
-                for line in posted(company,document__kind='TRANSFER_SEND').filter(Q(location__in=locations)|Q(destination__in=locations)):
-                    if total(posted(company,source=line,document__kind__in=['TRANSFER_RECEIVE','TRANSFER_RETURN']))<line.quantity:raise ValidationError('Resolve in-transit stock before deactivation.')
+                if in_transit_lines(company).filter(Q(location__in=locations) | Q(destination__in=locations)).exists():
+                    raise ValidationError('Receive or return the remaining in-transit stock first.')
             elif kind=='locations' and not obj.warehouse.is_active:raise ValidationError('Reactivate the warehouse first.')
             obj.is_active=activate;obj.save(update_fields=['is_active','updated_at']);audit(request,obj,'INVENTORY_MASTER_STATUS','Warehouse/location activation changed.')
     except (ValidationError,IntegrityError) as exc:error(request,exc)

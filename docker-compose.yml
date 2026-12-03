@@ -64,7 +64,7 @@ services:
     volumes:
       - media_data:/app/media
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; r=urllib.request.Request('http://127.0.0.1:8000/accounts/login/', headers={'Host':'${DOMAIN:-localhost}','X-Forwarded-Proto':'https'}); urllib.request.urlopen(r, timeout=5)"]
+      test: ["CMD", "python", "-c", "import urllib.request; r=urllib.request.Request('http://127.0.0.1:8000/health/ready/', headers={'Host':'${DOMAIN:-localhost}','X-Forwarded-Proto':'https'}); urllib.request.urlopen(r, timeout=5)"]
       interval: 15s
       timeout: 5s
       retries: 5

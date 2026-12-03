@@ -30,9 +30,13 @@
       <form method="post" action="{% url 'purchase_order_set_status' document.pk 'ACKNOWLEDGED' %}" data-progress>
         {% csrf_token %}<button type="submit" class="btn btn-success">Mark acknowledged</button>
       </form>
+    {% endif %}
+    {% if app_name == "purchase_order" and can_manage %}
+      {% if document.status == "ISSUED" or document.status == "ACKNOWLEDGED" %}
       <form method="post" action="{% url 'purchase_order_set_status' document.pk 'CANCELLED' %}" data-progress data-confirm="Cancel this purchase order?" data-confirm-label="Cancel purchase order">
         {% csrf_token %}<button type="submit" class="btn btn-outline-danger">Cancel purchase order</button>
       </form>
+      {% endif %}
     {% endif %}
     {% if app_name == "invoice" and document.status == "ISSUED" and can_manage and not document.has_payments %}
       <form method="post" action="{% url 'invoice_cancel' document.pk %}" data-progress data-confirm="Cancel this issued invoice?" data-confirm-label="Cancel invoice">
