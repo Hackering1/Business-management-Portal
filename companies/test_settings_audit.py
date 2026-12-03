@@ -1,4 +1,5 @@
 """F-19: managers may edit bank/tax details (business decision), but every change is audited with before/after values."""
+from django import forms
 from django.test import TestCase
 from django.urls import reverse
 from companies.models import CompanyDocumentSettings, Membership
@@ -15,7 +16,7 @@ def settings_payload(http, **overrides):
     data = {}
     for form in (ctx["profile_form"], ctx["document_form"]):
         for name, field in form.fields.items():
-            if name == "logo":
+            if isinstance(field, forms.FileField):
                 continue
             value = form.initial.get(name, field.initial)
             if value is True:
