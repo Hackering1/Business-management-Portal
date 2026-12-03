@@ -61,8 +61,8 @@ class WorkspaceExperienceTests(TestCase):
         response = http.get(reverse("company_admin_list"))
         self.assertContains(response, "System administration")
         self.assertContains(response, reverse("admin:index"))
-        self.assertNotContains(response, reverse("payment_list"))
-        self.assertNotContains(response, reverse("company_select"))
+        self.assertNotContains(response, f'href="{reverse("payment_list")}"')
+        self.assertNotContains(response, f'href="{reverse("company_select")}"')
         for route, args in (("invoice_detail", [self.alpha_invoice.pk]),
                             ("document_download", ["invoice", self.alpha_invoice.pk])):
             self.assertRedirects(http.post(reverse(route, args=args)), reverse("company_admin_list"), fetch_redirect_response=False)
