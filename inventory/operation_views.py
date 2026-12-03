@@ -22,7 +22,8 @@ from .operations import (access_locations, access_warehouses, accessible_documen
 from .permissions import inventory_required, ADMIN, MANAGERS
 from .reporting import inventory_report
 from .services import catalogue_write,audit
-from .selectors import can_manage
+from .selectors import can_manage, catalogue
+from .workflows import ACTION_GROUPS, FIELD_KINDS, stock_actions
 from companies.models import Membership
 
 MASTER={
@@ -42,6 +43,23 @@ def manufacturing_gate(request):
         raise PermissionDenied('Manufacturing is disabled.')
 
 def page(request, qs):return Paginator(qs,25).get_page(request.GET.get('page'))
+
+
+def storage_locations(request):
+    return access_locations(request).filter(is_active=True, warehouse__is_active=True, kind='STORAGE')
+
+
+def selectable_id(value):
+    if value.isascii() and value.isdigit() and len(value) < 19:
+        return int(value)
+    return None
+
+
+def selected_stock_product(request):
+    product_id = selectable_id(request.GET.get('product', ''))
+    if product_id is None:
+        return None
+    return Product.objects.filter(company=request.active_company, is_active=True, pk=product_id).first()
 
 @inventory_required()
 @require_GET
@@ -98,16 +116,40 @@ def dashboard(request):
     product_rows=Product.objects.filter(company=request.active_company,is_active=True).annotate(free=Sum(F('stockbalance__quantity')-F('stockbalance__reserved'),filter=Q(stockbalance__in=available)))
     low=[(p, p.free or 0) for p in product_rows if p.minimum_stock>0 and (p.free or 0)<p.minimum_stock]
     stats={'products':product_rows.count(),'warehouses':access_warehouses(request).count(),'pending':qs.filter(status__in=['DRAFT','APPROVED']).count(),'low':len(low)}
-    return render(request,'inventory/operation_dashboard.html',dict(stats=stats,low=low[:30],recent=qs[:10],manufacturing=active_manufacturing(request.active_company)))
+    return render(request, 'inventory/operation_dashboard.html', {
+        'stats': stats, 'low': low[:30], 'recent': qs[:10], 'manage': can_manage(request),
+        'is_admin': request.active_membership.role == ADMIN,
+        'has_storage': storage_locations(request).exists(),
+    })
+
+
+@inventory_required()
+@require_GET
+def tools(request):
+    return render(request, 'inventory/tools.html', {
+        'manage': can_manage(request), 'is_admin': request.active_membership.role == ADMIN,
+        'manufacturing': active_manufacturing(request.active_company),
+    })
 
 @inventory_required()
 @require_GET
 def stock(request):
-    qs=StockBalance.objects.filter(company=request.active_company,location__in=access_locations(request)).select_related('product','location__warehouse','batch').filter(quantity__gt=0)
+    qs=StockBalance.objects.filter(company=request.active_company,location__in=access_locations(request)).select_related('product__base_unit','location__warehouse','batch').filter(quantity__gt=0)
     q=request.GET.get('q','').strip()[:100]
     if q:qs=qs.filter(Q(product__sku__icontains=q)|Q(product__name__icontains=q)|Q(batch__number__icontains=q))
-    if request.GET.get('warehouse','').isascii() and request.GET.get('warehouse','').isdigit() and len(request.GET.get('warehouse',''))<19:qs=qs.filter(location__warehouse_id=int(request.GET['warehouse']))
-    return render(request,'inventory/stock.html',dict(page_obj=page(request,qs.order_by('product__sku','location_id','batch_id')),q=q,manage=can_manage(request)))
+    warehouse = selectable_id(request.GET.get('warehouse', ''))
+    if warehouse is not None:
+        qs = qs.filter(location__warehouse_id=warehouse)
+    product_id = selectable_id(request.GET.get('product', ''))
+    product = None
+    if product_id is not None:
+        product = get_object_or_404(catalogue(request, Product), pk=product_id)
+        qs = qs.filter(product=product)
+    return render(request, 'inventory/stock.html', {
+        'page_obj': page(request, qs.order_by('product__sku', 'location_id', 'batch_id', 'pk')),
+        'q': q, 'manage': can_manage(request), 'product': product,
+        'warehouse_id': warehouse, 'warehouses': access_warehouses(request),
+    })
 
 @inventory_required()
 @require_GET
@@ -123,13 +165,45 @@ def documents(request):
     if kind:qs=qs.filter(kind=kind)
     if status:qs=qs.filter(status=status)
     if q:qs=qs.filter(reference__icontains=q)
-    return render(request,'inventory/stock_documents.html',dict(page_obj=page(request,qs),kinds=StockDocument._meta.get_field('kind').choices,kind=kind,status=status,q=q))
+    return render(request, 'inventory/stock_documents.html', {
+        'page_obj': page(request, qs), 'kinds': StockDocument._meta.get_field('kind').choices,
+        'statuses': StockDocument._meta.get_field('status').choices, 'kind': kind, 'status': status, 'q': q,
+    })
+
+
+@inventory_required()
+@require_GET
+def choose_action(request):
+    actions = stock_actions(HeaderForm(request=request).fields['kind'].choices)
+    groups = [(label, [actions[kind] for kind in kinds if kind in actions]) for label, kinds in ACTION_GROUPS]
+    extra_actions = actions.keys() - {kind for _, kinds in ACTION_GROUPS for kind in kinds}
+    if extra_actions:
+        groups.append(('Other transactions', [action for kind, action in actions.items() if kind in extra_actions]))
+    return render(request, 'inventory/choose_stock_action.html', {
+        'groups': groups, 'has_storage': storage_locations(request).exists(),
+        'is_admin': request.active_membership.role == ADMIN,
+        'product': selected_stock_product(request),
+    })
 
 @inventory_required()
 @require_http_methods(['GET','POST'])
 def document_add(request):
-    form=HeaderForm(request.POST or None,request=request)
-    fs=LineFormSet(request.POST or None,queryset=StockLine.objects.none(),form_kwargs={'request':request},prefix='lines')
+    submitted = request.POST if request.method == 'POST' else None
+    form = HeaderForm(submitted, request=request)
+    actions = stock_actions(form.fields['kind'].choices)
+    chosen = actions.get(request.GET.get('kind'))
+    if submitted is None and chosen:
+        form.initial['kind'] = chosen['kind']
+    product = selected_stock_product(request)
+    initial = {}
+    if submitted is None:
+        if product is not None:
+            initial['product'] = product.pk
+        locations = list(storage_locations(request).values_list('pk', flat=True)[:2])
+        if len(locations) == 1:
+            initial['location'] = locations[0]
+    fs = LineFormSet(submitted, queryset=StockLine.objects.none(), initial=[initial],
+                     form_kwargs={'request': request}, prefix='lines')
     if request.method=='POST' and form.is_valid() and fs.is_valid():
         try:doc=create_document(request,form,fs)
         except (ValidationError,IntegrityError) as exc:error(request,exc)
@@ -137,8 +211,16 @@ def document_add(request):
     conversions = ProductUnit.objects.filter(
         company=request.active_company, unit__is_active=True, product__is_active=True,
     ).values_list('product_id', 'unit_id', 'factor')
+    action = actions.get(form['kind'].value())
+    focuses_action = chosen is not None and action == chosen and not form['kind'].errors
     return render(request, 'inventory/operation_form.html', {
-        'title': 'New stock transaction', 'form': form, 'formset': fs, 'back': 'inventory_stock_documents',
+        'title': chosen['label'] if focuses_action else 'New stock transaction',
+        'form': form, 'formset': fs, 'back': 'inventory_stock_choose_action',
+        'stock_action': action, 'focuses_action': focuses_action,
+        'selected_product_id': product.pk if product else None,
+        'stock_action_data': {
+            'actions': actions, 'fields': {name: sorted(kinds) for name, kinds in FIELD_KINDS.items()},
+        },
         'stock_help': True, 'stock_conversions': {
             f'{product}:{unit}': str(factor) for product, unit, factor in conversions
         },
@@ -148,7 +230,10 @@ def document_add(request):
 @require_GET
 def document(request,pk):
     doc=get_object_or_404(accessible_documents(request),pk=pk)
-    lines=doc.lines.filter(company=request.active_company).select_related('product','location','destination','batch','source__document','po_item__purchase_order','invoice_item__invoice')
+    lines = doc.lines.filter(company=request.active_company).select_related(
+        'product__base_unit', 'location__warehouse', 'destination__warehouse',
+        'batch', 'entry_unit', 'source__document', 'source__product',
+    ).order_by('pk')
     return render(request,'inventory/stock_document.html',dict(doc=doc,lines=lines,manage=can_manage(request)))
 
 @inventory_required(*MANAGERS)

@@ -84,6 +84,40 @@ class OperationsTests(CatalogueCase):
         balance = StockBalance.objects.get(company=self.company, product=self.product, location=self.loc)
         self.assertEqual((balance.quantity, balance.value), (20, 500))
 
+    def test_action_chooser_respects_role_and_carries_company_product(self):
+        from core.testing import login
+
+        chooser = reverse('inventory_stock_choose_action')
+        response = self.client.get(chooser, {'product': self.product.pk})
+        self.assertContains(response, 'Receive a purchase')
+        self.assertContains(response, f'?kind=OPENING&amp;product={self.product.pk}')
+        foreign = self.client.get(chooser, {'product': self.other_product.pk})
+        self.assertIsNone(foreign.context['product'])
+        staff = login(self.staff, self.staff_membership)
+        self.assertNotContains(staff.get(chooser), 'Set opening stock')
+        self.assertNotContains(staff.get(reverse('inventory_tools')), 'Warehouse access')
+
+    def test_guided_receipt_starts_with_one_line_and_the_only_location(self):
+        self.dest.is_active = False
+        self.dest.save(update_fields=['is_active'])
+        response = self.client.get(reverse('inventory_stock_document_add'),
+                                   {'kind': 'GRN', 'product': self.product.pk})
+        self.assertContains(response, '<h1>Receive a purchase</h1>', html=True)
+        self.assertTrue(response.context['focuses_action'])
+        formset = response.context['formset']
+        self.assertEqual(formset.total_form_count(), 1)
+        self.assertEqual(formset.forms[0]['location'].value(), self.loc.pk)
+        self.assertEqual(formset.forms[0]['product'].value(), self.product.pk)
+
+    def test_stock_filter_keeps_access_and_selects_one_product(self):
+        self.post('OPEN', 'OPENING', '5')
+        url = reverse('inventory_stock')
+        response = self.client.get(url, {'product': self.product.pk, 'warehouse': self.wh.pk})
+        self.assertEqual(response.context['page_obj'].paginator.count, 1)
+        self.assertEqual(self.client.get(url, {'product': self.other_product.pk}).status_code, 404)
+        response = self.client.get(url, {'product': self.product.pk, 'warehouse': self.other_wh.pk})
+        self.assertEqual(response.context['page_obj'].paginator.count, 0)
+
     def test_acknowledged_purchase_order_can_cancel_unless_it_has_stock_activity(self):
         from django.utils import timezone
         from purchase_orders.models import PurchaseOrder, PurchaseOrderItem

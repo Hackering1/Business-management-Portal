@@ -4,20 +4,31 @@
 {% block content %}
 <div class="page-heading">
   {% include "ui/page_title.html" with title=title only %}
-  <a class="btn btn-outline-secondary" href="{% url back %}">Back</a>
+  <a class="btn btn-outline-secondary" href="{% url back %}{% if stock_help and selected_product_id %}?product={{ selected_product_id }}{% endif %}">{% if stock_help %}Change stock action{% else %}Back{% endif %}</a>
 </div>
 <form method="post" class="panel-card ui-form-layout" data-progress novalidate>
   {% csrf_token %}
   {% include "ui/form_errors.html" with form=form only %}
-  {% if stock_help %}<p>Choose a transaction type, then add the products and quantities. Stock changes when an approved transaction is posted.</p>{% endif %}
-  <div class="form-grid">
-    {% for field in form.visible_fields %}{% include "ui/field.html" with field=field required_hint=True only %}{% endfor %}
-  </div>
+  {% if stock_help %}
+    <p data-stock-action-help>{{ stock_action.help|default:'Choose a transaction type and enter the stock to record.' }}</p>
+    <p class="text-secondary">Save a draft first. It updates stock after approval and posting.</p>
+    <div class="form-grid">
+      {% if focuses_action %}{{ form.kind.as_hidden }}{% else %}
+        {% include "ui/field.html" with field=form.kind required_hint=True only %}
+      {% endif %}
+      {% include "ui/field.html" with field=form.reason only %}
+    </div>
+    <details class="mt-2"{% if form.reference.errors or form.reference.value %} open{% endif %}>
+      <summary>Use a custom reference</summary>
+      {% include "ui/field.html" with field=form.reference only %}
+    </details>
+  {% else %}
+    <div class="form-grid">
+      {% for field in form.visible_fields %}{% include "ui/field.html" with field=field required_hint=True only %}{% endfor %}
+    </div>
+  {% endif %}
   {% if formset %}
     <h2 class="mt-4">Line items</h2>
-    {% if stock_help %}
-      <p>Leave Entry unit blank to count in the product’s base unit. When you select another unit, all quantities on the line use that unit. Costs are entered per base unit.</p>
-    {% endif %}
     {{ formset.management_form }}
     {{ formset.non_form_errors }}
     <div id="inventory-lines"{% if stock_help %} data-scan-url="{% url 'inventory_scan_line' %}"{% endif %}>
@@ -32,6 +43,9 @@
   {% endif %}
   <div class="ui-form-actions"><button class="btn btn-primary" type="submit">Save{% if stock_help %} draft{% endif %}</button></div>
 </form>
-{% if stock_help %}{{ stock_conversions|json_script:"inventory-unit-conversions" }}{% endif %}
+{% if stock_help %}
+  {{ stock_conversions|json_script:"inventory-unit-conversions" }}
+  {{ stock_action_data|json_script:"inventory-stock-actions" }}
+{% endif %}
 <script defer src="{% static 'js/inventory_operations.js' %}"></script>
 {% endblock %}

@@ -7,12 +7,10 @@
 
     const conversions = document.getElementById('inventory-unit-conversions');
     const factors = conversions ? JSON.parse(conversions.textContent) : {};
+    const workflowData = document.getElementById('inventory-stock-actions');
+    const workflow = workflowData ? JSON.parse(workflowData.textContent) : null;
     const transactionType = document.getElementById('id_kind');
-    const linkedTransactions = new Set([
-        'GRN', 'SUPPLIER_RETURN', 'RESERVE', 'RELEASE', 'DISPATCH', 'SALES_RETURN',
-        'TRANSFER_SEND', 'TRANSFER_RECEIVE', 'TRANSFER_RETURN', 'CONDITION', 'REVERSE',
-        'PROD_RESERVE', 'PROD_RELEASE', 'MATERIAL_ISSUE', 'MATERIAL_RETURN', 'CONSUME', 'WASTE', 'OUTPUT',
-    ]);
+    const actionHelp = document.querySelector('[data-stock-action-help]');
 
     function updateUnitSummary(row) {
         const summary = row.querySelector('[data-unit-summary]');
@@ -25,8 +23,10 @@
             summary.textContent = '';
             return;
         }
+        const costField = row.querySelector('[data-stock-field="unit_cost"]');
+        const costHelp = costField && !costField.hidden ? ' Enter cost per ' + base + '.' : '';
         if (!unit || unit === product.dataset.baseUnitId) {
-            summary.textContent = 'Enter quantities and unit cost in ' + base + '.';
+            summary.textContent = 'Quantity is in ' + base + '.' + costHelp;
             return;
         }
         const factor = factors[product.value + ':' + unit];
@@ -37,14 +37,42 @@
         const baseQuantity = Number(quantity) * Number(factor);
         summary.textContent = quantity && Number.isFinite(baseQuantity)
             ? 'Stock quantity preview: ' + baseQuantity.toLocaleString(undefined, { maximumFractionDigits: 9 })
-                + ' ' + base + '. Enter cost per ' + base + '.'
+                + ' ' + base + '.' + costHelp
             : 'Each entry unit contains ' + Number(factor).toLocaleString(undefined, { maximumFractionDigits: 6 })
-                + ' ' + base + '. Enter cost per ' + base + '.';
+                + ' ' + base + '.' + costHelp;
     }
 
-    function openRelatedDetails(row) {
-        const details = row.querySelector('[data-stock-details]');
-        if (details && linkedTransactions.has(transactionType?.value)) details.open = true;
+    function updateLine(row) {
+        if (!workflow) return;
+        const kind = transactionType.value;
+        const product = row.querySelector('[name$="-product"]').selectedOptions[0];
+        for (const section of row.querySelectorAll('[data-stock-field]')) {
+            const name = section.dataset.stockField;
+            const kinds = workflow.fields[name];
+            if (!kinds && name !== 'batch') continue;
+            const value = section.querySelector('select, input')?.value;
+            const used = value && value !== 'USABLE' && (Number.isNaN(Number(value)) || Number(value) !== 0);
+            const relevant = name === 'batch' ? product?.dataset.tracksBatches === 'yes' : kinds.includes(kind);
+            // Keep existing entries and errors visible when someone changes the transaction type.
+            section.hidden = !relevant && !used && !section.hasAttribute('data-field-error');
+        }
+        updateUnitSummary(row);
+    }
+
+    function updateAction() {
+        if (actionHelp) {
+            actionHelp.textContent = workflow.actions[transactionType.value]?.help
+                || 'Choose the products, locations and quantities for this stock transaction.';
+        }
+        lines.querySelectorAll('fieldset').forEach(updateLine);
+    }
+
+    function selectLinkedProduct(row, linkedField) {
+        const productId = linkedField.selectedOptions[0]?.dataset.productId;
+        const product = row.querySelector('[name$="-product"]');
+        if (productId && !product.value && [...product.options].some(option => option.value === productId)) {
+            product.value = productId;
+        }
     }
 
     addLine.addEventListener('click', () => {
@@ -62,7 +90,7 @@
         const row = newLine.querySelector('fieldset');
         lines.append(newLine);
         total.value = count + 1;
-        openRelatedDetails(row);
+        updateLine(row);
     });
 
     if (!lines.dataset.scanUrl) return;
@@ -83,11 +111,10 @@
             }
             product.value = String(result.product);
             batch.value = result.batch ? String(result.batch) : '';
-            if (result.batch) row.querySelector('[data-stock-details]').open = true;
             message.textContent = 'Product selected.';
             input.setCustomValidity('');
             input.value = '';
-            updateUnitSummary(row);
+            updateLine(row);
         } catch (error) {
             message.textContent = error.message;
             input.setCustomValidity(error.message);
@@ -109,13 +136,13 @@
         if (event.target.matches('[name$="-quantity"]')) updateUnitSummary(event.target.closest('fieldset'));
     });
     lines.addEventListener('change', event => {
-        if (event.target.matches('[name$="-product"], [name$="-entry_unit"]')) {
-            updateUnitSummary(event.target.closest('fieldset'));
+        const row = event.target.closest('fieldset');
+        if (!row) return;
+        if (event.target.matches('[name$="-po_item"], [name$="-invoice_item"]')) {
+            selectLinkedProduct(row, event.target);
         }
+        updateLine(row);
     });
-    transactionType?.addEventListener('change', () => lines.querySelectorAll('fieldset').forEach(openRelatedDetails));
-    lines.querySelectorAll('fieldset').forEach(row => {
-        updateUnitSummary(row);
-        openRelatedDetails(row);
-    });
+    transactionType?.addEventListener('change', updateAction);
+    updateAction();
 })();

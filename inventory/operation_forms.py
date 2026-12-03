@@ -67,9 +67,10 @@ class ConversionForm(OperationForm):
         if p and u and p.base_unit_id==u.pk:self.add_error('unit','The base unit does not need conversion.')
         return data
 class HeaderForm(OperationForm):
-    reference=forms.CharField(max_length=64,required=False,help_text='Leave blank for automatic inventory-only numbering.',widget=forms.TextInput(attrs={'class':'form-control'}))
+    reference=forms.CharField(max_length=64,required=False,help_text='Leave blank to assign a reference automatically.',widget=forms.TextInput(attrs={'class':'form-control'}))
     class Meta:
         model=StockDocument; fields=['reference','kind','reason'];widgets={'reason':forms.Textarea(attrs={'rows':2})}
+        labels = {'kind': 'Transaction type', 'reason': 'Reason or note'}
 
 
 class StockProductSelect(forms.Select):
@@ -79,26 +80,46 @@ class StockProductSelect(forms.Select):
         if product is not None:
             option['attrs']['data-base-unit'] = product.base_unit.code
             option['attrs']['data-base-unit-id'] = str(product.base_unit_id)
+            option['attrs']['data-tracks-batches'] = 'yes' if product.track_batches else 'no'
+        return option
+
+
+class StockOrderItemSelect(forms.Select):
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        option = super().create_option(name, value, label, selected, index, subindex, attrs)
+        item = getattr(value, 'instance', None)
+        if item is not None:
+            option['attrs']['data-product-id'] = str(item.product_id)
         return option
 
 
 class LineForm(OperationForm):
-    primary_fields = ('product', 'location', 'entry_unit', 'quantity', 'condition', 'unit_cost')
+    primary_fields = ('po_item', 'invoice_item', 'source', 'production', 'product', 'location',
+                      'destination', 'batch', 'quantity', 'unit_cost')
 
     class Meta:
         model=StockLine; fields=['product','location','destination','batch','condition','destination_condition','entry_unit','quantity','rejected','damaged','unit_cost','po_item','invoice_item','source','production']
     def __init__(self,*args,**kwargs):
         super().__init__(*args,**kwargs)
         product = self.fields['product']
-        product.queryset = product.queryset.select_related('base_unit')
+        product.queryset = product.queryset.filter(is_active=True).select_related('base_unit')
         product.widget = StockProductSelect(attrs=product.widget.attrs, choices=product.choices)
+        for name in ('location', 'destination'):
+            field = self.fields[name]
+            field.queryset = field.queryset.filter(is_active=True, warehouse__is_active=True).select_related('warehouse')
+        for name, related in (('po_item', 'purchase_order'), ('invoice_item', 'invoice')):
+            field = self.fields[name]
+            field.queryset = field.queryset.select_related(related)
+            field.widget = StockOrderItemSelect(attrs=field.widget.attrs, choices=field.choices)
         self.fields['entry_unit'].label = 'Entry unit'
         self.fields['entry_unit'].empty_label = 'Product base unit'
+        self.fields['entry_unit'].help_text = 'If you select another unit, all quantities on the line use that unit.'
         self.fields['quantity'].help_text = 'Use the entry unit. For goods receipts, enter the accepted quantity here.'
         self.fields['unit_cost'].label = 'Cost per base unit'
         self.fields['po_item'].label = 'Purchase order line'
         self.fields['invoice_item'].label = 'Invoice line'
         self.fields['source'].label = 'Original stock transaction line'
+        self.fields['production'].label = 'Production order'
         for f in ('rejected','damaged','unit_cost'):
             self.fields[f].required=False
         if self.request.active_membership.role==Membership.Role.STAFF:self.fields.pop('unit_cost')
@@ -120,7 +141,7 @@ class LineForm(OperationForm):
         for f in ('rejected','damaged','unit_cost'):
             if f in self.fields and data.get(f) is None:data[f]=0
         return data
-LineFormSet=modelformset_factory(StockLine,form=LineForm,extra=1,min_num=1,validate_min=True,max_num=30,validate_max=True,absolute_max=40,can_delete=True)
+LineFormSet=modelformset_factory(StockLine,form=LineForm,extra=0,min_num=1,validate_min=True,max_num=30,validate_max=True,absolute_max=40,can_delete=True)
 class BOMForm(OperationForm):
     class Meta:
         model=BillOfMaterial;fields=['product','version','output_quantity']
