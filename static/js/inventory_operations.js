@@ -1,0 +1,10 @@
+(() => {
+ const button=document.getElementById('inventory-add-line'), total=document.getElementById('id_lines-TOTAL_FORMS'), target=document.getElementById('inventory-lines'), template=document.getElementById('inventory-empty-line');
+ if(button && total && target && template) button.addEventListener('click',()=>{const n=Number(total.value);const max=Number(document.getElementById('id_lines-MAX_NUM_FORMS')?.value||30);if(!Number.isSafeInteger(n)||n>=max)return;const frag=template.content.cloneNode(true);for(const el of frag.querySelectorAll('*'))for(const a of [...el.attributes])if(a.value.includes('__prefix__'))el.setAttribute(a.name,a.value.replaceAll('__prefix__',String(n)));target.append(frag);total.value=n+1;});
+})();
+
+(() => {
+ const root=document.getElementById('inventory-lines');if(!root?.dataset.scanUrl)return;
+ async function scan(el){const row=el.closest('fieldset'),input=row.querySelector('[data-scan-input]'),msg=row.querySelector('[data-scan-message]');try{const u=new URL(root.dataset.scanUrl,location.origin);u.searchParams.set('code',input.value);const res=await fetch(u,{credentials:'same-origin',headers:{Accept:'application/json'}});const d=await res.json();if(!res.ok)throw Error(d.error||'Lookup failed');const product=row.querySelector('[name$="-product"]'),batch=row.querySelector('[name$="-batch"]');if(![...product.options].some(o=>o.value===String(d.product)))throw Error('Product is unavailable');product.value=String(d.product);if(batch)batch.value=d.batch?String(d.batch):'';msg.textContent='Product selected';input.setCustomValidity('');input.value='';}catch(e){msg.textContent=e.message;input.setCustomValidity(e.message);input.reportValidity();}}
+ root.addEventListener('click',e=>{if(e.target.matches('[data-scan-button]'))scan(e.target);});root.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('[data-scan-input]')){e.preventDefault();scan(e.target);}});root.addEventListener('input',e=>{if(e.target.matches('[data-scan-input]'))e.target.setCustomValidity('');});
+})();

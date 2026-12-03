@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Inventory settings{% endblock %}
+{% block content %}
+<div class="narrow-wrap">
+  <div class="page-heading">{% include "ui/page_title.html" with title="Inventory settings" description="Enable Inventory and optionally Manufacturing for this company workspace." only %}</div>
+  <form method="post" class="panel-card ui-form-layout" data-progress>
+    {% csrf_token %}{% include "ui/form_errors.html" with form=form only %}
+    <p>Inventory is disabled by default. Disabling it retains records and requires unresolved operations to be completed or cancelled. Existing financial history remains unchanged.</p>
+    {% include "ui/field.html" with field=form.is_enabled only %}
+    {% include "ui/field.html" with field=form.manufacturing_enabled only %}<p class="text-muted">Manufacturing is optional. Operational valuation is not an accounting journal.</p>
+    <div class="ui-form-actions"><a class="btn btn-outline-secondary" href="{% url 'company_settings' %}">Back</a><button class="btn btn-primary" type="submit">Save settings</button></div>
+  </form>
+</div>
+{% endblock %}

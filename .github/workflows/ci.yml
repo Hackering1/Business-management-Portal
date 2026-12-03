@@ -77,7 +77,7 @@ jobs:
         env:
           DEBUG: "True"
           BIZSUITE_MEDIA_ROOT: ${{ runner.temp }}/bizsuite-test-media
-        run: python manage.py test --verbosity 2
+        run: python manage.py test accounts companies clients vendors enquiries documents quotations purchase_orders invoices payments reports core inventory --verbosity 2
       - name: Verify shell backup scripts parse
         run: bash -n scripts/backup_postgres.sh && bash -n scripts/restore_postgres.sh
       - name: Build source-only package

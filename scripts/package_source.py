@@ -6,12 +6,12 @@ from zipfile import ZIP_DEFLATED, ZipFile
 SOURCE_FOLDERS = (
     ".github", "accounts", "clients", "companies", "config", "core", "documents",
     "enquiries", "invoices", "payments", "purchase_orders", "quotations", "reports",
-    "scripts", "static", "templates", "vendors", "docs/transformation",
+    "scripts", "static", "templates", "vendors", "inventory", "docs/transformation",
 )
 ROOT_FILES = (
     ".dockerignore", ".env.example", ".gitignore", "AUDIT_FIXES.md",
     "BizSuite_Phase6_Security_Enhancements_Report.md", "Caddyfile", "Dockerfile",
-    "README.md", "REMEDIATION_REPORT.txt", "compose.local.yml", "docker-compose.yml", "manage.py",
+    "README.md", "INVENTORY_IMPLEMENTATION.md", "INVENTORY_DATABASE_QUERIES.sql", "INVENTORY_FILE_MANIFEST.txt", "REMEDIATION_REPORT.txt", "compose.local.yml", "docker-compose.yml", "manage.py",
     "requirements.lock", "requirements.txt",
     "WORKSPACE_ARCHITECTURE_AUDIT.txt", "WORKSPACE_VERIFICATION.txt",
 )

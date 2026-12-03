@@ -4,6 +4,7 @@
 <header class="page-heading">
   {% include "ui/page_title.html" with title="Reports & analytics" description="Review invoicing, collections and purchasing for this workspace." %}
   <a class="btn btn-outline-primary" href="{% url 'invoice_report_csv' %}?start_date={{ start_date|date:'Y-m-d' }}&amp;end_date={{ end_date|date:'Y-m-d' }}"><i class="bi bi-download me-1" aria-hidden="true"></i> Export invoices CSV</a>
+{% if inventory_enabled and active_membership.role != "STAFF" %}<a class="btn btn-outline-primary" href="{% url 'inventory_reports' %}">Inventory reports</a>{% endif %}
 </header>
 <section class="panel-card ui-section" aria-labelledby="report-date">
   <div class="panel-head"><h2 id="report-date">Reporting period</h2></div>

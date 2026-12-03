@@ -139,6 +139,9 @@ def document_finalize(request, app_name, pk):
             messages.error(request, "Add at least one line item before finalizing this document.")
             return redirect(f"{app_name}_edit", pk=document.pk)
         try:
+            for item in items:
+                if getattr(item,'product_id',None) and (item.product.company_id != document.company_id or item.unit != item.product.base_unit.code):
+                    raise ValueError('Inventory product company or base unit mismatch; correct the draft before finalization.')
             recalculate_document(document, items)
         except ValueError as exc:
             messages.error(request, str(exc))

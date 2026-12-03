@@ -8,6 +8,16 @@
   const total = form.querySelector("#id_items-TOTAL_FORMS");
   const announcement = form.querySelector("[data-line-announcement]");
 
+  form.addEventListener("change", (event) => {
+    if (!event.target.matches("[data-inventory-product]")) return;
+    const option = event.target.selectedOptions[0];
+    if (!option || !option.value || !option.dataset.unit) return;
+    const row=event.target.closest("[data-line-item]");
+    for (const [field,value] of Object.entries({description:option.dataset.description,hsn_sac:option.dataset.hsn,unit:option.dataset.unit,gst_rate:option.dataset.gst,unit_price:option.dataset.price})) {
+      const input=row.querySelector(`[name$="-${field}"]`);
+      if(input && value !== undefined && value !== "") {input.value=value;input.dispatchEvent(new Event("input",{bubbles:true}));}
+    }
+  });
   add.addEventListener("click", () => {
     const index = Number(total.value);
     if (!Number.isSafeInteger(index) || index < 0) return;

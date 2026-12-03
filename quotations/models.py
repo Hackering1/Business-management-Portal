@@ -31,6 +31,8 @@ class Quotation(FinancialDocument):
 
 
 class QuotationItem(FinancialDocumentItem):
+    product = models.ForeignKey("inventory.Product", null=True, blank=True, on_delete=models.PROTECT)
+    product_sku = models.CharField(max_length=64, blank=True, default="")
     quotation = models.ForeignKey(Quotation, on_delete=models.CASCADE, related_name="items")
 
     class Meta:

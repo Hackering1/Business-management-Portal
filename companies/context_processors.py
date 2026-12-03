@@ -68,7 +68,37 @@ def company_context(request):
         identity_role = "Platform administrator"
         role = None
     elif company and membership:
-        sections = WORKSPACE_NAVIGATION
+        from inventory.permissions import enabled
+        from inventory.operations import active_manufacturing
+        inventory_links = (
+            ("Inventory dashboard", "inventory_operation_dashboard", "speedometer2", ("inventory_operation_dashboard", "inventory_index"), ()),
+            ("Products", "inventory_product_list", "box-seam", ("inventory_product_", "inventory_index"), ()),
+            ("Categories", "inventory_category_list", "tags", ("inventory_category_",), ()),
+            ("Units of measure", "inventory_unit_list", "rulers", ("inventory_unit_",), ()),
+        )
+        inventory_links += (
+            ("Warehouses", "inventory_master_warehouses", "building", ("inventory_master_warehouses",), ()),
+            ("Warehouse locations", "inventory_master_locations", "geo-alt", ("inventory_master_locations",), ()),
+            ("Warehouse access", "inventory_master_access", "person-lock", ("inventory_master_access",), (Membership.Role.ADMIN,)),
+            ("Unit conversions", "inventory_master_conversions", "rulers", ("inventory_master_conversions",), ()),
+            ("Batches & expiry", "inventory_master_batches", "calendar-check", ("inventory_master_batches",), ()),
+            ("Stock overview", "inventory_stock", "boxes", ("inventory_stock",), ()),
+            ("Stock ledger", "inventory_ledger", "journal-text", ("inventory_ledger",), ()),
+            ("Stock transactions", "inventory_stock_documents", "arrow-left-right", ("inventory_stock_document",), ()),
+            ("Barcode & QR", "inventory_barcodes", "upc-scan", ("inventory_barcode",), ()),
+            ("Inventory reports", "inventory_reports", "bar-chart-line", ("inventory_reports",), (Membership.Role.ADMIN, Membership.Role.MANAGER)),
+        )
+        if active_manufacturing(company):
+            inventory_links += (("Manufacturing", "inventory_manufacturing", "gear-wide-connected", ("inventory_manufacturing", "inventory_bom_", "inventory_production_"), (Membership.Role.ADMIN, Membership.Role.MANAGER)),)
+        sections = []
+        inventory_enabled = enabled(company)
+        context["inventory_enabled"] = inventory_enabled
+        for label, items in WORKSPACE_NAVIGATION:
+            if label == "Finance" and inventory_enabled:
+                sections.append(("Inventory", inventory_links))
+            if label == "Administration":
+                items += (("Inventory settings", "inventory_settings", "gear", ("inventory_settings",), (Membership.Role.ADMIN,)),)
+            sections.append((label, items))
         mode = "workspace"
         title = company.name
         identity_role = membership.get_role_display()

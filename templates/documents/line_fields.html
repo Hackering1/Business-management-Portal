@@ -2,6 +2,7 @@
   <legend>Item <span data-line-number>{{ number }}</span></legend>
   {% for hidden in item_form.hidden_fields %}{{ hidden }}{{ hidden.errors }}{% endfor %}
   {% include "ui/form_errors.html" with form=item_form only %}
+  {% if item_form.product %}<div class="mb-2">{% include "ui/field.html" with field=item_form.product label="Inventory product (optional)" only %}</div>{% endif %}
   <div class="line-fields">
     {% include "ui/field.html" with field=item_form.description variant="description" label="Description" only %}
     {% include "ui/field.html" with field=item_form.hsn_sac variant="hsn" label="HSN/SAC" only %}

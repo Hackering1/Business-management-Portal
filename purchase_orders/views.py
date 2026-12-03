@@ -61,6 +61,8 @@ def purchase_order_set_status(request, pk, status):
         )
         if obj.status != PurchaseOrder.Status.ISSUED or status not in allowed:
             messages.error(request, "This purchase order status transition is not allowed.")
+        elif status == PurchaseOrder.Status.CANCELLED and __import__("inventory.operations",fromlist=["purchase_has_stock_history"]).purchase_has_stock_history(obj):
+            messages.error(request, "Purchase order has Inventory activity; direct cancellation is blocked for posted receipt history.")
         else:
             obj.status = status
             obj.updated_by = request.user

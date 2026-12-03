@@ -56,6 +56,8 @@ def invoice_cancel(request, pk):
         obj = get_object_or_404(Invoice.objects.select_for_update(), pk=pk, company=request.active_company)
         if obj.status != Invoice.Status.ISSUED:
             messages.error(request, "Only issued invoices can be cancelled through this action.")
+        elif __import__("inventory.operations",fromlist=["invoice_has_stock_history"]).invoice_has_stock_history(obj):
+            messages.error(request, "Invoice has inventory activity. Resolve stock drafts, reservations and dispatch through Inventory; direct cancellation is blocked for posted history.")
         elif obj.payments.exists():
             messages.error(request, "An invoice with recorded payments cannot be cancelled. Resolve or refund payments through an approved accounting process first.")
         else:

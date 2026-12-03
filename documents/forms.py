@@ -6,8 +6,61 @@ from companies.constants import INDIAN_STATE_CHOICES
 
 
 class DocumentItemFormMixin:
+    def __init__(self, *args, company=None, staff=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.inventory_company = company
+        if 'product' not in self.fields:
+            return
+        from inventory.models import Product
+        from inventory.permissions import enabled
+        from django.db.models import Q
+        existing = self.instance.product_id if self.instance.pk else None
+        if company is None or (not enabled(company) and not existing):
+            self.fields.pop('product')
+            return
+        qs = Product.objects.filter(company=company)
+        self.fields['product'].queryset = qs.filter(Q(is_active=True) | Q(pk=existing)) if enabled(company) else qs.filter(pk=existing)
+        self.fields['product'].required = False
+        if not enabled(company) or (existing and not qs.filter(pk=existing,is_active=True).exists()):
+            self.fields['product'].disabled = True
+        self.fields['product'].widget.attrs.update({'class':'form-select','data-inventory-product':'true'})
+        self.fields['product'].help_text = 'Optional catalogue product. Existing free-text services remain supported. Select a product to load defaults, then review them.'
+        if company is not None and enabled(company):
+            from django.forms import Select
+            purchase = self._meta.model._meta.app_label == 'purchase_orders'
+            class ProductSelect(Select):
+                def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+                    option=super().create_option(name,value,label,selected,index,subindex,attrs)
+                    item=getattr(value,'instance',None)
+                    if item:
+                        price=(None if staff else item.purchase_price) if purchase else item.selling_price
+                        option['attrs'].update({'data-description':item.name,'data-hsn':item.hsn_code,'data-unit':item.base_unit.code,'data-gst':str(item.gst_rate),'data-price':str(price) if price is not None else ''})
+                    return option
+            field=self.fields['product'];field.queryset=field.queryset.select_related('base_unit');field.widget=ProductSelect(attrs={'class':'form-select','data-inventory-product':'true'},choices=field.choices)
+
+    def clean(self):
+        data = super().clean()
+        product=data.get('product')
+        if product:
+            if product.company_id != getattr(self.inventory_company,'pk',None):
+                self.add_error('product','Product must belong to the active company.')
+            if data.get('unit') != product.base_unit.code:
+                self.add_error('unit','Use the selected product base unit. Convert quantities to base units before saving.')
+            quantity=data.get('quantity')
+            if quantity is not None and not product.base_unit.allow_fractional and quantity != quantity.to_integral_value():
+                self.add_error('quantity','This product requires a whole-number quantity.')
+        return data
+
+    def save(self, commit=True):
+        item=super().save(commit=False)
+        if 'product' in self.fields:
+            item.product_sku=item.product.sku if item.product_id else ''
+        if commit:
+            item.save();self.save_m2m()
+        return item
+
     class Meta:
-        fields = ["description", "hsn_sac", "quantity", "unit", "unit_price", "discount_percent", "gst_rate"]
+        fields = ["product", "description", "hsn_sac", "quantity", "unit", "unit_price", "discount_percent", "gst_rate"]
         widgets = {
             "description": forms.TextInput(attrs={"class": "form-control", "placeholder": "Item or service description"}),
             "hsn_sac": forms.TextInput(attrs={"class": "form-control"}),

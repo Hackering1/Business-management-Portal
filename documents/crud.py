@@ -100,13 +100,16 @@ def document_form(request, model, form_class, formset_class, app_name, title, do
                 selected = form.fields[party].queryset.filter(pk=int(requested)).first()
                 if selected is not None:
                     form.initial[party] = selected.pk
-    formset = formset_class(request.POST or None, instance=document)
+    formset = formset_class(request.POST or None, instance=document, form_kwargs={"company": request.active_company, "staff": role == Membership.Role.STAFF})
     stale = request.method == "POST" and not creating and submitted_revision != revision
     if stale:
         form.add_error(None, "This draft has changed. Reopen it before editing again.")
     if request.method == "POST" and not stale and form.is_valid() and formset.is_valid():
         try:
             with transaction.atomic():
+                # Match the inventory posting lock order (company then financial document).
+                from companies.models import Company
+                Company.objects.select_for_update(no_key=True).get(pk=request.active_company.pk)
                 if not creating:
                     # Serialize draft edits with finalization/deletion. Recheck the
                     # status after acquiring the row lock so a stale edit form can
@@ -138,6 +141,17 @@ def document_form(request, model, form_class, formset_class, app_name, title, do
                     obj.updated_by = request.user
                 obj.save()
                 formset.instance = obj
+                # A product chosen while Inventory was enabled must not become a new link after deactivation.
+                from inventory.permissions import enabled
+                for item_form in formset.forms:
+                    item_data = getattr(item_form, 'cleaned_data', {}) or {}
+                    selected = item_data.get('product')
+                    if selected and not item_data.get('DELETE'):
+                        from inventory.models import Product
+                        fresh = Product.objects.filter(pk=selected.pk, company=request.active_company).first()
+                        old_id = item_form.initial.get('product')
+                        if fresh is None or fresh.base_unit_id != selected.base_unit_id or (not (fresh.is_active and enabled(request.active_company)) and old_id != selected.pk):
+                            raise ValidationError('Inventory product changed or became unavailable. Reopen the draft.')
                 formset.save()
                 recalculate_document(obj, obj.items.all())
                 record_history(obj, request.user, "CREATED" if creating else "UPDATED", f"{obj.document_number} {'created' if creating else 'updated'}")

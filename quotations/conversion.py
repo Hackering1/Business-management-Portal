@@ -30,7 +30,7 @@ def convert_accepted_quotation_to_invoice(*, quotation_id, company, actor):
         raise ValidationError("An invoice has already been created from this quotation.") from exc
     for source in quotation.items.all():
         InvoiceItem.objects.create(
-            invoice=invoice, description=source.description, hsn_sac=source.hsn_sac,
+            invoice=invoice, product_id=source.product_id, product_sku=source.product_sku, description=source.description, hsn_sac=source.hsn_sac,
             quantity=source.quantity, unit=source.unit, unit_price=source.unit_price,
             discount_percent=source.discount_percent, gst_rate=source.gst_rate,
         )

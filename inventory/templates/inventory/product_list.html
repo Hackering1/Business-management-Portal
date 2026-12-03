@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Products{% endblock %}
+{% block content %}
+<div class="page-heading">
+  {% include "ui/page_title.html" with title="Products" description="Manage product identities, classifications and commercial defaults." only %}
+  {% if can_manage %}<a class="btn btn-primary heading-action" href="{% url 'inventory_product_create' %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add product</a>{% endif %}
+</div>
+<section class="panel-card table-panel" aria-label="Product catalogue">
+  <div class="panel-head"><h2>Product catalogue</h2></div>
+  <form method="get" class="filter-bar" role="search">
+    {% include "ui/search.html" with label="Search by product name, SKU, code or HSN" query=query placeholder="Name, SKU, code or HSN" only %}
+    <label><span class="visually-hidden">Category</span><select class="form-select" name="category"><option value="">All categories</option>{% for category in categories %}<option value="{{ category.pk }}" {% if category_filter == category.pk|stringformat:'s' %}selected{% endif %}>{{ category }}</option>{% endfor %}</select></label>
+    <label><span class="visually-hidden">Product type</span><select class="form-select" name="type"><option value="">All types</option>{% for value,label in product_types %}<option value="{{ value }}" {% if type_filter == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    {% if can_manage %}<label><span class="visually-hidden">Status</span><select class="form-select" name="status"><option value="">All statuses</option><option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active</option><option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>Inactive</option></select></label>{% endif %}
+    <button class="btn btn-outline-secondary" type="submit">Filter</button><a class="btn btn-link" href="{% url 'inventory_product_list' %}">Clear</a>
+  </form>
+  <div class="table-responsive" tabindex="0" role="region" aria-label="Products">
+    <table class="table align-middle ui-register ui-stack-table"><thead><tr><th>Product / SKU</th><th>Category</th><th>Type</th><th>Base unit</th><th>Selling price (INR)</th><th>Status</th>{% if can_manage %}<th>Actions</th>{% endif %}</tr></thead>
+    <tbody>{% for item in page_obj %}<tr>
+      <td class="ui-row-title"><div class="record-identity"><span class="record-avatar" aria-hidden="true"><i class="bi bi-box-seam"></i></span><div><a class="record-link" href="{% url 'inventory_product_detail' item.pk %}">{{ item.name }}</a><span class="record-subtitle">{{ item.sku }}</span></div></div></td>
+      <td data-label="Category">{{ item.category.name }}</td><td data-label="Type">{{ item.get_product_type_display }}</td><td data-label="Base unit">{{ item.base_unit.code }}</td><td data-label="Selling price">{{ item.selling_price|default_if_none:"—" }}</td>
+      <td data-label="Status">{% if item.is_active %}{% include "ui/status.html" with status="active" label="Active" only %}{% else %}{% include "ui/status.html" with status="inactive" label="Inactive" only %}{% endif %}</td>
+      {% if can_manage %}<td><a class="btn btn-sm btn-outline-primary" href="{% url 'inventory_product_edit' item.pk %}">Edit</a></td>{% endif %}
+    </tr>{% empty %}<tr><td colspan="{% if can_manage %}7{% else %}6{% endif %}" class="row-empty">{% include "ui/empty.html" with title="No products found" description="Add a product or change your filters." icon="box-seam" only %}</td></tr>{% endfor %}</tbody></table>
+  </div>
+  {% include "ui/pager.html" with page=page_obj label="Product pages" %}
+</section>
+{% endblock %}

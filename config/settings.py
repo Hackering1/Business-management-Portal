@@ -26,7 +26,7 @@ INSTALLED_APPS = [
     "config.admin_site.PlatformAdminConfig", "django.contrib.auth", "django.contrib.contenttypes",
     "django.contrib.sessions", "django.contrib.messages", "django.contrib.staticfiles",
     "core", "accounts", "companies", "clients", "vendors", "enquiries",
-    "documents", "quotations", "purchase_orders", "invoices", "payments", "reports",
+    "documents", "quotations", "purchase_orders", "invoices", "payments", "reports", "inventory.apps.InventoryConfig",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
