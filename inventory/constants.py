@@ -6,6 +6,9 @@ class ProductType(models.TextChoices):
     SEMI_FINISHED = 'SEMI_FINISHED', 'Semi-finished product'
     FINISHED = 'FINISHED', 'Finished goods'
     TRADING = 'TRADING', 'Trading goods'
+    SPARE = 'SPARE', 'Spare part'
+    CONSUMABLE = 'CONSUMABLE', 'Consumable'
+    TOOL = 'TOOL', 'Tool or equipment'
 
 
 MAX_IMAGES = 5
