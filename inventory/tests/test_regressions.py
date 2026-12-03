@@ -10,7 +10,7 @@ from .helpers import CatalogueCase
 class RegressionTests(CatalogueCase):
     def test_existing_workspace_and_financial_routes_with_inventory_disabled(self):
         InventorySettings.objects.filter(company=self.company).update(is_enabled=False)
-        for route in ('dashboard', 'client_list', 'vendor_list', 'enquiry_list', 'quotation_list', 'purchase_order_list', 'invoice_list', 'payment_list', 'report_dashboard'):
+        for route in ('dashboard', 'client_list', 'vendor_list', 'quotation_list', 'purchase_order_list', 'invoice_list', 'payment_list', 'report_dashboard'):
             self.assertEqual(self.client.get(reverse(route)).status_code, 200, route)
         InventorySettings.objects.filter(company=self.company).update(is_enabled=True)
         self.assertContains(self.client.get(reverse('dashboard')), 'href="/inventory/products/"')

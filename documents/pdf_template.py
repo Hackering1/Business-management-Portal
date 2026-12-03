@@ -12,6 +12,8 @@ from xml.sax.saxutils import escape
 
 from django.utils import timezone
 from .branding import prepared_image, image_buffer
+from reportlab.graphics.barcode.qr import QrCodeWidget
+from reportlab.graphics.shapes import Drawing
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_RIGHT
 from reportlab.lib.pagesizes import A4
@@ -128,6 +130,16 @@ def _generated_stamp():
 
 
 # ---------------------------------------------------------------- builder
+def _reference_qr(document, document_type, width):
+    document_label = "Invoice" if document_type == "invoice" else "Purchase order"
+    payload = f"{document_label}: {document.document_number}\nDate: {document.document_date:%Y-%m-%d}"
+    size = 24 * mm
+    widget = QrCodeWidget(payload, x=width - size, barWidth=size, barHeight=size, barLevel="M")
+    drawing = Drawing(width, size)
+    drawing.add(widget)
+    return drawing
+
+
 def build_template_pdf(document, document_type):
     if document_type == "quotation":
         from .quotation_pdf import build_quotation_pdf
@@ -141,7 +153,7 @@ def build_template_pdf(document, document_type):
         prefs = None
     compact = bool(prefs and prefs.template_style == "COMPACT")
     is_invoice = document_type == "invoice"
-    base = 8 if compact else (10 if is_invoice else 8.5)
+    base = 8.5 if compact else 10
     accent_hex = getattr(prefs, "accent_color", DEFAULT_ACCENT) if prefs else DEFAULT_ACCENT
     try:
         title_color = colors.HexColor(TITLE_BLUE if accent_hex.upper() == DEFAULT_ACCENT else accent_hex)
@@ -169,7 +181,7 @@ def build_template_pdf(document, document_type):
     muted = ParagraphStyle("m", parent=normal, fontSize=base - 1, textColor=MUTED, leading=base + 3)
 
     buffer = BytesIO()
-    margin = (12 if compact else (8 if is_invoice else 16)) * mm
+    margin = (12 if compact else 15) * mm
     pdf = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=margin, rightMargin=margin, topMargin=(11 if is_invoice else 12) * mm, bottomMargin=12 * mm)
     width = A4[0] - 2 * margin - 12  # SimpleDocTemplate's frame has 6pt padding on each side
     story = []
@@ -200,7 +212,7 @@ def build_template_pdf(document, document_type):
     story += [header, Spacer(1, 3 * mm), HRFlowable(width="100%", thickness=0.6, color=RULE, spaceAfter=2 * mm)]
 
     # --- title
-    story.append(Paragraph(f"<u>{labels['title']}</u>", title))
+    story.append(Paragraph(labels["title"], title))
     marker = {"DRAFT": "DRAFT — not yet issued", "CANCELLED": "CANCELLED"}.get(getattr(document, "status", ""))
     if marker:
         story.append(Paragraph(marker, ParagraphStyle("mk", parent=muted, alignment=TA_CENTER, textColor=colors.HexColor("#B42318"))))
@@ -230,6 +242,9 @@ def build_template_pdf(document, document_type):
             meta.append(Paragraph(f"{label} : <b>{value:%d-%b-%y}</b>", right))
     if document.place_of_supply_state_code:
         meta.append(Paragraph(f"Place of Supply : <b>{escape(document.get_place_of_supply_state_code_display())} ({document.place_of_supply_state_code})</b>", right))
+    if getattr(document, "status", "") not in {"DRAFT", "CANCELLED"}:
+        meta += [Spacer(1, 2 * mm), _reference_qr(document, document_type, width * .45),
+                 Paragraph(f"{'Invoice' if is_invoice else 'Order'} reference QR", right)]
     block = Table([[party_lines, meta]], colWidths=[width * 0.55, width * 0.45])
     block.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
                                ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 0)]))
@@ -245,8 +260,8 @@ def build_template_pdf(document, document_type):
     intra = bool(document.cgst_total or document.sgst_total) and not document.igst_total
     tax_head = "IGST %" if document.igst_total and not intra and not document.cgst_total else "GST %"
     show_hsn = prefs.show_hsn_sac if prefs else True
-    rows = [[Paragraph("Description of Services", head), Paragraph("Qty", head_right), Paragraph("Rate", head_right),
-             Paragraph(tax_head, head_right), Paragraph("Amount incl. GST" if is_invoice else "Amount", head_right)]]
+    rows = [[Paragraph("Item / service description", head), Paragraph("Qty", head_right), Paragraph("Rate", head_right),
+             Paragraph(tax_head, head_right), Paragraph("Amount incl. GST", head_right)]]
     for item in items:
         description = escape(item.description)
         if show_hsn and item.hsn_sac:
@@ -258,7 +273,7 @@ def build_template_pdf(document, document_type):
         quantity = _qty(item.quantity) if is_invoice and unit.lower() in ("", "nos", "nos.") else f"{_qty(item.quantity)} {escape(unit)}".strip()
         rows.append([Paragraph(description, normal), Paragraph(quantity, cell_right), Paragraph(money(item.unit_price), cell_right),
                      Paragraph(_pct(item.gst_rate), cell_right), Paragraph(money(item.line_total), cell_right)])
-    widths = [width * f for f in (0.48, 0.08, 0.15, 0.12, 0.17)] if is_invoice else [width - 109 * mm, 23 * mm, 28 * mm, 20 * mm, 38 * mm]
+    widths = [width * fraction for fraction in (0.42, 0.10, 0.16, 0.10, 0.22)]
     table = Table(rows, colWidths=widths, repeatRows=1)
     table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), HEADER_BG), ("LINEABOVE", (0, 0), (-1, 0), 0.8, RULE), ("LINEBELOW", (0, 0), (-1, 0), 0.8, RULE),
@@ -311,7 +326,7 @@ def build_template_pdf(document, document_type):
                 f"GSTIN: {company.gstin}" if company.gstin and prefs.bank_account_number else ""]
         bank = [line for line in bank if line]
         if bank:
-            story.append(KeepTogether([HRFlowable(width="100%", thickness=0.6, color=RULE, spaceAfter=3 * mm), Paragraph("PAYMENT BANK DETAILS:", strong), Spacer(1, 1.5 * mm),
+            story.append(KeepTogether([Paragraph("Payment bank details", strong), Spacer(1, 1.5 * mm),
                                        Paragraph("<br/>".join(escape(line) for line in bank), normal), Spacer(1, 3 * mm)]))
 
     # --- terms / notes
@@ -321,7 +336,7 @@ def build_template_pdf(document, document_type):
         story.append(KeepTogether([Paragraph("Notes:", strong), Paragraph(escape(document.notes).replace("\n", "<br/>"), normal), Spacer(1, 3 * mm)]))
 
     # --- footer
-    footer_lines = [f"This is an electronically generated {labels['noun']}. No signature is required.", f"Generated on {_generated_stamp()}"]
+    footer_lines = [f"Electronically generated {labels['noun']}.", f"Generated on {_generated_stamp()}"]
     if prefs and prefs.footer_text and prefs.footer_text.strip() != footer_lines[0]:
         footer_lines.append(escape(prefs.footer_text).replace("\n", "<br/>"))
     story.append(KeepTogether([HRFlowable(width="100%", thickness=0.6, color=RULE, spaceBefore=2 * mm, spaceAfter=2 * mm),

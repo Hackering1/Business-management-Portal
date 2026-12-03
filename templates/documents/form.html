@@ -15,7 +15,18 @@
     <div class="panel-head"><div><h2 id="details-heading">Document details</h2><p>Choose the party and set the document dates and tax location.</p></div></div>
     <div class="form-grid editor-details">
       {% for field in form.visible_fields %}
-        {% if field.name != "terms" and field.name != "notes" %}{% include "ui/field.html" with field=field required_hint=True only %}{% endif %}
+        {% if field.name == "client" or field.name == "vendor" %}
+          <div data-party-field>
+            {% include "ui/field.html" with field=field required_hint=True only %}
+            {% if can_manage_party %}
+              <div class="party-actions" hidden data-party-actions>
+                <a target="_blank" rel="noopener" data-party-edit>Edit selected {{ field.name }} (opens in a new tab)</a>
+              </div>
+            {% endif %}
+          </div>
+        {% elif field.name != "terms" and field.name != "notes" %}
+          {% include "ui/field.html" with field=field required_hint=True only %}
+        {% endif %}
       {% endfor %}
     </div>
   </section>

@@ -14,12 +14,10 @@ from companies.models import Membership
 from companies.decorators import company_required
 from clients.models import Client
 from vendors.models import Vendor
-from enquiries.models import visible_enquiries
 from quotations.models import Quotation
 from purchase_orders.models import PurchaseOrder
 from invoices.models import Invoice
 from payments.models import InvoicePayment
-from enquiries.models import Enquiry
 
 @login_required
 def home(request):
@@ -32,18 +30,12 @@ def home(request):
 @company_required
 def dashboard(request):
     company = request.active_company
-    staff_user = request.user if request.active_membership.role == Membership.Role.STAFF else None
-    enquiries = visible_enquiries(company, staff_user)
     metrics = [
         {"label": "Clients", "count": Client.objects.filter(company=company).count(), "route": "client_list", "icon": "people"},
         {"label": "Vendors", "count": Vendor.objects.filter(company=company).count(), "route": "vendor_list", "icon": "truck"},
-        {"label": "Enquiries", "count": enquiries.count(), "route": "enquiry_list", "icon": "inbox"},
     ]
     draft_counts = []
-    recent = [
-        _recent_record(enquiry, "Enquiry", "enquiry_detail", enquiry.enquiry_number, enquiry.title)
-        for enquiry in enquiries.order_by("-updated_at", "-pk")[:6]
-    ]
+    recent = []
     for model, app_name, label, singular, icon in (
         (Quotation, "quotation", "Quotations", "Quotation", "file-earmark-text"),
         (PurchaseOrder, "purchase_order", "Purchase orders", "Purchase order", "bag-check"),
@@ -76,7 +68,6 @@ def dashboard(request):
         "can_manage": request.active_membership.role in {Membership.Role.ADMIN, Membership.Role.MANAGER},
         "client_count": metrics_by_route["client_list"],
         "vendor_count": metrics_by_route["vendor_list"],
-        "enquiry_count": metrics_by_route["enquiry_list"],
         "quotation_count": metrics_by_route["quotation_list"],
         "purchase_order_count": metrics_by_route["purchase_order_list"],
         "invoice_count": metrics_by_route["invoice_list"],
@@ -94,18 +85,12 @@ def workspace_search(request):
     results = []
     if len(query) >= 2:
         company = request.active_company
-        staff_user = request.user if request.active_membership.role == Membership.Role.STAFF else None
-        matching_enquiries = visible_enquiries(company, staff_user).filter(
-            Q(enquiry_number__icontains=query) | Q(title__icontains=query) | Q(client__name__icontains=query)
-        ).select_related("client")
         for label, route, matches in (
             ("Clients", "client_detail", Client.objects.filter(company=company, name__icontains=query).order_by("name", "pk")),
             ("Vendors", "vendor_detail", Vendor.objects.filter(company=company, name__icontains=query).order_by("name", "pk")),
-            ("Enquiries", "enquiry_detail", matching_enquiries.order_by("-updated_at", "-pk")),
         ):
             rows = [
-                {"name": item.title if label == "Enquiries" else item.name,
-                 "detail": item.enquiry_number if label == "Enquiries" else item.email,
+                {"name": item.name, "detail": item.email,
                  "href": reverse(route, args=[item.pk])}
                 for item in matches[:8]
             ]
@@ -262,16 +247,6 @@ def _dashboard_financials(request, company):
         ) if quotation_counts.get(value, 0)
     ]
 
-    staff_user = request.user if staff else None
-    enquiry_counts = dict(visible_enquiries(company, staff_user).order_by().values_list("status").annotate(n=Count("id")))
-    enquiry_total = sum(enquiry_counts.values())
-    enquiry_mix = [
-        {"label": label, "count": enquiry_counts.get(value, 0), "pct": _share(enquiry_counts.get(value, 0), enquiry_total), "tone": tone}
-        for value, label, tone in (
-            (Enquiry.Status.NEW, "New", "info"), (Enquiry.Status.IN_PROGRESS, "In progress", "warn"),
-            (Enquiry.Status.QUOTED, "Quoted", "neutral"), (Enquiry.Status.WON, "Won", "success"), (Enquiry.Status.LOST, "Lost", "danger"),
-        ) if enquiry_counts.get(value, 0)
-    ]
 
     po_open = purchase_orders.filter(status__in=[PurchaseOrder.Status.ISSUED, PurchaseOrder.Status.ACKNOWLEDGED]).aggregate(total=Sum("grand_total"), n=Count("id"))
     status_total = max(1, sum(bucket[0] for bucket in buckets.values()))
@@ -289,7 +264,7 @@ def _dashboard_financials(request, company):
             "collection_rate": _share(invoiced_total - outstanding_total, invoiced_total) if invoiced_total else None,
             "po_open_total": po_open["total"] or ZERO, "po_open_count": po_open["n"] or 0,
             "series": series, "has_series": any(row["invoiced"] or row["collected"] for row in series),
-            "receivable_mix": receivable_mix, "quotation_mix": quotation_mix, "enquiry_mix": enquiry_mix,
+            "receivable_mix": receivable_mix, "quotation_mix": quotation_mix,
             "top_debtors": top_debtors, "scope_note": "Figures reflect documents you created." if staff else "",
         },
     }

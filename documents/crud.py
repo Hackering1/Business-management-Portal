@@ -85,6 +85,9 @@ def document_form(request, model, form_class, formset_class, app_name, title, do
     revision = document.updated_at.isoformat() if document else None
     submitted_revision = request.POST.get("revision")
     form = form_class(request.POST or None, instance=document, **form_kwargs)
+    can_manage_party = role in {Membership.Role.ADMIN, Membership.Role.MANAGER}
+    if can_manage_party:
+        form.allow_party_edit()
     if creating and request.method in {"GET", "HEAD"}:
         enquiry = request.GET.get("enquiry", "")
         if "enquiry" in form.fields and enquiry.isascii() and enquiry.isdigit() and len(enquiry) < 19:
@@ -166,7 +169,7 @@ def document_form(request, model, form_class, formset_class, app_name, title, do
             messages.success(request, f"{title} {obj.document_number} saved as a draft.")
             return redirect(f"{app_name}_detail", pk=obj.pk)
     return render(request, "documents/form.html", {
-        "form": form, "formset": formset, "record_type": title,
+        "form": form, "formset": formset, "record_type": title, "can_manage_party": can_manage_party,
         "is_create": creating, "cancel_url": f"{app_name}_list", "revision": submitted_revision if stale else revision,
     }, status=409 if stale else 200)
 

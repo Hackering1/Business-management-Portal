@@ -3,6 +3,7 @@ from . import views
 urlpatterns = [
     path("select/", views.select_company, name="company_select"),
     path("logo/", views.company_logo, name="company_logo"),
+    path("<int:company_id>/workspace-logo/", views.company_workspace_logo, name="company_workspace_logo"),
     path("settings/", views.company_settings, name="company_settings"),
     path("team/", views.team_members, name="company_team"),
     path("team/invite/", views.team_invite, name="company_team_invite"),

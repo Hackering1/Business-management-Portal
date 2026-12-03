@@ -10,7 +10,6 @@ WORKSPACE_NAVIGATION = (
     )),
     ("Sales", (
         ("Clients", "client_list", "people", ("client_",), ()),
-        ("Enquiries", "enquiry_list", "inbox", ("enquiry_",), ()),
         ("Quotations", "quotation_list", "file-earmark-text", ("quotation_",), ()),
     )),
     ("Purchasing", (

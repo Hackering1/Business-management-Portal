@@ -22,7 +22,7 @@
     <button class="btn btn-outline-secondary">Search</button>
     {% if product or q or warehouse_id %}<a class="btn btn-link" href="{% url 'inventory_stock' %}">Clear filters</a>{% endif %}
   </form>
-  <p class="text-secondary">Available stock can be used now. On hand includes reserved stock and stock in other conditions.</p>
+  <p class="text-secondary">Available stock can be used now. On hand includes reserved stock and stock in other conditions.{% if active_membership.role == "STAFF" %} You can view stock across your company and record transactions at your assigned warehouses.{% endif %}</p>
   <div class="table-responsive">
     <table class="table align-middle">
       <thead><tr><th scope="col">Product</th><th scope="col">Location</th><th scope="col">Available</th><th scope="col">On hand</th><th scope="col">Reserved</th><th scope="col">Condition</th><th scope="col">Batch / expiry</th>{% if manage %}<th scope="col">Stock value</th>{% endif %}</tr></thead>

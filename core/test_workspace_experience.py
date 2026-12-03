@@ -233,12 +233,11 @@ class WorkspaceExperienceTests(TestCase):
         self.assertContains(response, "No active workspaces")
         self.assertNotIn("active_membership_id", http.session)
 
-    def test_staff_recent_activity_respects_ownership_and_assignment(self):
+    def test_staff_recent_activity_shows_only_owned_documents(self):
         http = login(self.staff, self.staff_membership)
         response = http.get(reverse("dashboard"))
         self.assertContains(response, "INV-STAFF")
-        self.assertContains(response, "ENQ-ASSIGNED")
-        for private_record in ("INV-ALPHA", "INV-PRIVATE-BETA", "ENQ-PEER"):
+        for private_record in ("INV-ALPHA", "INV-PRIVATE-BETA", "ENQ-PEER", "ENQ-ASSIGNED"):
             self.assertNotContains(response, private_record)
 
     def test_shared_document_route_highlights_its_module_and_blocks_foreign_objects(self):

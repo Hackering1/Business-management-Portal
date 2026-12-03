@@ -1,5 +1,4 @@
 import csv
-from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from django.db.models import Count, Q, Sum
 from django.db.models.functions import TruncMonth
@@ -10,7 +9,6 @@ from django.views.decorators.cache import never_cache
 from companies.decorators import company_required
 from companies.models import Membership
 from clients.models import Client
-from enquiries.models import Enquiry, visible_enquiries
 from invoices.models import Invoice
 from payments.models import InvoicePayment
 from purchase_orders.models import PurchaseOrder
@@ -37,25 +35,17 @@ def _scoped_report_querysets(request, start, end):
     invoices = Invoice.objects.filter(company=company, client__company=company, document_date__range=(start, end))
     quotations = Quotation.objects.filter(company=company, client__company=company, document_date__range=(start, end))
     purchase_orders = PurchaseOrder.objects.filter(company=company, vendor__company=company, document_date__range=(start, end))
-    staff_user = request.user if request.active_membership.role == Membership.Role.STAFF else None
-    enquiries = visible_enquiries(company, staff_user).filter(
-        created_at__gte=timezone.make_aware(datetime.combine(start, time.min)),
-    )
-    if end < date.max:
-        enquiries = enquiries.filter(
-            created_at__lt=timezone.make_aware(datetime.combine(end + timedelta(days=1), time.min)),
-        )
     payments = InvoicePayment.objects.filter(company=company, invoice__company=company, payment_date__range=(start, end))
     if request.active_membership.role == Membership.Role.STAFF:
         invoices = invoices.filter(created_by=request.user)
         quotations = quotations.filter(created_by=request.user)
         purchase_orders = purchase_orders.filter(created_by=request.user)
         payments = payments.filter(invoice__created_by=request.user)
-    return invoices, quotations, purchase_orders, enquiries, payments
+    return invoices, quotations, purchase_orders, payments
 
 
 def _build_report_context(request, form, start, end):
-    invoices, quotations, purchase_orders, enquiries, payments = _scoped_report_querysets(request, start, end)
+    invoices, quotations, purchase_orders, payments = _scoped_report_querysets(request, start, end)
     issued_invoices = invoices.filter(status=Invoice.Status.ISSUED)
     invoice_totals = issued_invoices.aggregate(count=Count("id"), total=Sum("grand_total"))
     total_invoiced = invoice_totals["total"] or Decimal("0.00")
@@ -78,10 +68,6 @@ def _build_report_context(request, form, start, end):
     for row in monthly:
         row["label"] = row["month"].strftime("%b %Y")
         row["bar_width"] = int((row["total"] or 0) / max_month_total * 100) if max_month_total else 0
-    enquiry_status = list(enquiries.values("status").annotate(count=Count("id")).order_by("status"))
-    enquiry_labels = dict(Enquiry.Status.choices)
-    for row in enquiry_status:
-        row["label"] = enquiry_labels.get(row["status"], row["status"].replace("_", " ").title())
     top_clients = list(
         # Client aggregation remains tied to the already scoped invoice cohort.
         Client.objects.filter(company=request.active_company)
@@ -94,8 +80,8 @@ def _build_report_context(request, form, start, end):
         "payments_received": payments_total, "outstanding": outstanding,
         "quotation_count": quotation_count, "accepted_quotations": accepted_count,
         "conversion_rate": conversion_rate, "purchase_total": purchase_total,
-        "monthly_invoices": monthly, "enquiry_status": enquiry_status, "top_clients": top_clients,
-        "enquiry_count": enquiries.count(), "payment_count": payments.count(),
+        "monthly_invoices": monthly, "top_clients": top_clients,
+        "payment_count": payments.count(),
     }
 
 
@@ -128,7 +114,7 @@ def invoice_report_csv(request):
     form, start, end = _report_dates(request)
     if request.GET and not form.is_valid():
         return HttpResponseBadRequest("Please provide a valid date range.")
-    invoices, _, _, _, _ = _scoped_report_querysets(request, start, end)
+    invoices, _, _, _ = _scoped_report_querysets(request, start, end)
     invoices = invoices.select_related("client").annotate(
         payment_total=Sum("payments__amount", filter=Q(payments__company=request.active_company)),
     ).order_by("document_date", "document_number")

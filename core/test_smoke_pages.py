@@ -11,7 +11,6 @@ from clients.models import Client as BizClient
 from companies.models import Membership
 from core.testing import PASSWORD, join, login, make_company, make_user
 from documents.services import next_document_number, recalculate_document
-from enquiries.models import Enquiry
 from invoices.models import Invoice, InvoiceItem
 from payments.models import InvoicePayment
 from purchase_orders.models import PurchaseOrder, PurchaseOrderItem
@@ -48,8 +47,6 @@ class PageRenderSweepTests(TestCase):
         cls.po_draft = doc(PurchaseOrder, PurchaseOrderItem, "purchase_order", "DRAFT", vendor=cls.vendor)
         cls.po_issued = doc(PurchaseOrder, PurchaseOrderItem, "purchase_order", "ISSUED", vendor=cls.vendor)
         InvoicePayment.objects.create(company=cls.co, invoice=cls.i_issued, payment_date=date.today(), amount=Decimal("50"), received_by=admin)
-        cls.enq_unassigned = Enquiry.objects.create(company=cls.co, enquiry_number="ENQ-S1", title="Unassigned", client=cls.client_rec, created_by=admin)
-        cls.enq_assigned = Enquiry.objects.create(company=cls.co, enquiry_number="ENQ-S2", title="Assigned", client=cls.client_rec, created_by=admin, assigned_to=admin)
 
     def pages(self):
         U = reverse
@@ -57,8 +54,6 @@ class PageRenderSweepTests(TestCase):
             U("dashboard"), U("company_settings"), U("company_team"), U("company_team_invite"), U("company_audit_log"),
             U("client_list"), U("client_create"), U("client_detail", args=[self.client_rec.pk]), U("client_edit", args=[self.client_rec.pk]),
             U("vendor_list"), U("vendor_create"), U("vendor_detail", args=[self.vendor.pk]), U("vendor_edit", args=[self.vendor.pk]),
-            U("enquiry_list"), U("enquiry_create"),
-            *[U(n, args=[e.pk]) for e in (self.enq_unassigned, self.enq_assigned) for n in ("enquiry_detail", "enquiry_edit")],
             U("quotation_list"), U("quotation_create"),
             *[U("quotation_detail", args=[q.pk]) for q in (self.q_draft, self.q_issued, self.q_accepted)], U("quotation_edit", args=[self.q_draft.pk]),
             U("invoice_list"), U("invoice_create"),

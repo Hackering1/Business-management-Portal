@@ -65,10 +65,12 @@
         {% endfor %}</div>{% endif %}
         {% block content %}{% endblock %}
       </main>
+      {% include "layout/footer.html" %}
     </div>
   </div>
 {% else %}
   {% block auth_content %}{% endblock %}
+  {% include "layout/footer.html" %}
 {% endif %}
 {% include "ui/confirm.html" %}
 <div class="visually-hidden" id="portal-submit-status" role="status"></div>
