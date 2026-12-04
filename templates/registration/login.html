@@ -16,7 +16,7 @@
   </div>
   <div class="login-panel">
     <div class="login-card">
-      {% if has_brand_wordmark %}<img class="img-fluid mb-3" src="{% static 'branding/technext-wordmark.png' %}" width="220" alt="">{% endif %}
+      {% if has_brand_wordmark %}<img class="img-fluid mx-auto mb-3" src="{% static 'branding/technext-wordmark.png' %}" width="220" alt="">{% endif %}
       <h1>{% if workspace_signin %}Sign in to your company workspace{% else %}Sign in to TechNext{% endif %}</h1>
       <p class="text-secondary mb-3">{% if workspace_signin %}Use your company account to open its dashboard.{% else %}Enter your work email or username to continue.{% endif %}</p>
       {% if form.throttled %}
