@@ -324,7 +324,7 @@ textarea.form-control { min-height: 96px; }
 .line-item-row:has(input[type="checkbox"]:checked) { opacity: .6; border-style: dashed; }
 .line-item-row:has(input[type="checkbox"]:checked) .line-removed-message { display: inline; }
 .editor-add { display: flex; align-items: center; gap: 12px; margin: 14px 0 6px; }
-.editor-footer { position: sticky; bottom: 0; z-index: 4; margin-top: 4px; padding: 14px 18px; background: rgb(255 255 255 / .94); backdrop-filter: blur(8px); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 -4px 18px rgb(17 28 51 / .06); }
+.editor-footer { margin-top: 4px; padding: 14px 18px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); }
 .report-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 220px)); gap: 16px; align-items: end; }
 
 /* ---- 8 · dashboard & metrics ------------------------------------------ */
@@ -492,7 +492,7 @@ textarea.form-control { min-height: 96px; }
   .ui-stack-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .ui-stack-table > tbody > tr { padding: 14px 16px; border-bottom: 1px solid var(--line); }
   .ui-stack-table > tbody > tr:hover { background: transparent; }
-  .ui-stack-table > tbody > tr > td { display: flex; justify-content: space-between; gap: 16px; padding: 5px 0 !important; border: 0; text-align: right; }
+  .ui-stack-table > tbody > tr > td { display: flex; justify-content: space-between; gap: 16px; padding: 5px 0 !important; border: 0; text-align: right; overflow-wrap: anywhere; }
   .ui-stack-table > tbody > tr > td[data-label]::before { content: attr(data-label); flex: 0 0 auto; color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; text-align: left; }
   .ui-stack-table > tbody > tr > td.ui-row-title { display: block; text-align: left; padding-bottom: 8px !important; min-width: 0; }
   .ui-stack-table .ui-list-actions { justify-content: flex-start; }

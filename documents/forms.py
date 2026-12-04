@@ -117,7 +117,7 @@ class FinancialDocumentFormMixin:
         self.fields["party_entry"] = forms.ChoiceField(
             label=f"How to enter the {name}", required=False, initial="select",
             choices=[("select", f"Select existing {name}"), ("manual", f"Enter {name} manually")],
-            widget=forms.RadioSelect(attrs={"class": "form-check-input"}),
+            widget=forms.RadioSelect,
         )
         self.fields["manual_party_name"] = forms.CharField(
             label=f"{name.capitalize()} name", max_length=200, required=False,
