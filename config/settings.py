@@ -116,6 +116,11 @@ EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "True").lower() == "true"
 EMAIL_TIMEOUT = int(os.getenv("EMAIL_TIMEOUT", "20"))
+DOCUMENT_EMAIL_ENCRYPTION_KEY = os.getenv("DOCUMENT_EMAIL_ENCRYPTION_KEY", "").strip()
+GOOGLE_MAIL_CLIENT_ID = os.getenv("GOOGLE_MAIL_CLIENT_ID", "").strip()
+GOOGLE_MAIL_CLIENT_SECRET = os.getenv("GOOGLE_MAIL_CLIENT_SECRET", "").strip()
+GOOGLE_MAIL_REDIRECT_URI = os.getenv("GOOGLE_MAIL_REDIRECT_URI", "").strip()
+
 
 # Authentication throttling must use a shared cache in multi-worker production.
 # Set REDIS_URL to enable Redis; local development falls back to per-process memory.

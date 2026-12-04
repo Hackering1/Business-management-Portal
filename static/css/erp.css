@@ -174,3 +174,7 @@
     height: 29px;
   }
 }
+
+.erp .party-entry { margin-bottom: 12px; }
+.erp .party-entry input { margin-right: 5px; }
+.erp .party-manual > .ui-field { margin-bottom: 10px; }

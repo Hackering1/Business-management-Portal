@@ -89,6 +89,18 @@ Rehearse restores in a **fresh Compose project** with its own blank PostgreSQL d
 
 Use a separate production configuration and approval. Start with a staging restore or synthetic legacy-shaped PostgreSQL dataset and compare applied migration history, tenant relationships, case-normalized user emails, invoice/payment totals, and PDF references. A case-insensitive identity conflict needs explicit resolution before applying the account uniqueness migration. Take a coordinated backup of the private database and document storage, schedule a maintenance window, and define the pre-cutover restore point and who can authorize rollback.
 
+### Workspace document senders
+
+Company admins can open **Company settings → Outgoing document email** and use the portal sender, a Gmail account connected through Google, or a verified custom domain through Resend. Workspace senders apply to quotation, invoice, and purchase order emails. Password resets and invitations use the portal email configuration.
+
+Apply the companies migration before enabling workspace senders. Store a dedicated Fernet key as DOCUMENT_EMAIL_ENCRYPTION_KEY. Existing sender credentials need to be reconnected if that key is lost or replaced.
+
+To enable Gmail, configure a Google OAuth web application with the Gmail API and the gmail.send permission. Set GOOGLE_MAIL_CLIENT_ID, GOOGLE_MAIL_CLIENT_SECRET, and GOOGLE_MAIL_REDIRECT_URI. Register the exact HTTPS callback URL ending in /companies/settings/document-email/gmail/callback/. Configure the consent screen, audience, and any required verification for the accounts the app will serve. Company admins authorize their mailbox directly with Google.
+
+For a custom domain, verify the sending domain in Resend, create a sending-only API key for that domain, then enter the key and From address on the workspace's email settings page.
+
+### Deployment configuration
+
 Configure production secrets exclusively in the approved secret store or deployment environment. Set `DEBUG=False`, the exact host and CSRF origins, and the trusted HTTPS proxy configuration. Set `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` for the approved database. For remote PostgreSQL, set `DB_SSLMODE=verify-full` and provide the trusted CA via `DB_SSLROOTCERT` or the PostgreSQL client's trusted default. Mount the CA read-only when using containers. Restrict direct access to the application server, configure shared Redis, and use an approved SMTP or Microsoft Graph mailbox. For Graph, set `EMAIL_BACKEND=config.email_backend.GraphEmailBackend`, the Graph tenant/client/secret/sender variables, and a `DEFAULT_FROM_EMAIL` matching the approved sender. Grant only the required mailbox access.
 
 Once authorized, confirm the configured database identity and backup before applying changes. Run `manage.py check --deploy`, inspect `showmigrations` and `migrate --plan`, then run `migrate --noinput` during the maintenance window. Verify sign-in, workspace selection, document downloads, payments, reporting, email submission, and media reconciliation. Reopen access after validation. With an external database, use its approved backup/restore procedure and coordinate that snapshot with the same document media. The bundled recovery scripts target the Compose database service.

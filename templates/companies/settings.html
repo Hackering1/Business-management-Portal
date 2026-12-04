@@ -9,9 +9,11 @@
   <a href="#document-numbering">Numbering</a>
   <a href="#pdf-appearance">PDF appearance</a>
   <a href="#default-terms">Terms and payment</a>
+  {% if active_membership.role == "ADMIN" %}<a href="{% url 'company_document_email' %}">Outgoing document email</a>{% endif %}
 </nav>
 <form method="post" data-progress enctype="multipart/form-data">
   {% csrf_token %}
+  {% if settings_invalid %}<div class="alert alert-danger" role="alert">Settings could not be saved. Review the fields marked below.</div>{% endif %}
   {% include "ui/form_errors.html" with form=profile_form %}
   {% include "ui/form_errors.html" with form=document_form %}
   <div class="settings-grid">

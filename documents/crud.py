@@ -1,7 +1,7 @@
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Exists, F, OuterRef, Q, Sum
 from django.forms.models import construct_instance
 from django.http import HttpResponseForbidden
@@ -9,7 +9,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from companies.models import Membership
 from .constants import FINANCIAL_DOCUMENTS, company_documents
-from .services import next_document_number, recalculate_document, record_history
+from .services import next_document_number, recalculate_document, record_audit, record_history
 from .models import DocumentHistory, DocumentEmailLog
 from django.contrib.contenttypes.models import ContentType
 
@@ -85,6 +85,7 @@ def document_form(request, model, form_class, formset_class, app_name, title, do
     revision = document.updated_at.isoformat() if document else None
     submitted_revision = request.POST.get("revision")
     form = form_class(request.POST or None, instance=document, **form_kwargs)
+    form.configure_party_entry(FINANCIAL_DOCUMENTS[app_name].party_field)
     can_manage_party = role in {Membership.Role.ADMIN, Membership.Role.MANAGER}
     if can_manage_party:
         form.allow_party_edit()
@@ -136,6 +137,11 @@ def document_form(request, model, form_class, formset_class, app_name, title, do
                     formset.instance = document
 
                 obj = form.save(commit=False)
+                party = form.attach_manual_party(obj)
+                if party:
+                    record_audit(company=request.active_company, actor=request.user, event=f"{form.party_field.upper()}_CREATED",
+                                 obj=party, description=f"{form.party_field.capitalize()} created from a document draft.",
+                                 request=request)
                 if creating:
                     obj.company = request.active_company
                     obj.created_by = request.user
@@ -165,6 +171,11 @@ def document_form(request, model, form_class, formset_class, app_name, title, do
             form.add_error(None, " ".join(exc.messages))
         except ValueError as exc:
             form.add_error(None, str(exc))
+        except IntegrityError as exc:
+            constraint = getattr(getattr(exc.__cause__, "diag", None), "constraint_name", "")
+            if constraint != f"unique_{form.party_field}_gstin_per_company":
+                raise
+            form.add_error("manual_party_gstin", "This GSTIN was just saved. Reopen the draft and select the existing record.")
         else:
             messages.success(request, f"{title} {obj.document_number} saved as a draft.")
             return redirect(f"{app_name}_detail", pk=obj.pk)

@@ -350,31 +350,51 @@ def company_workspace_logo(request, company_id):
 
 
 @roles_required(Membership.Role.ADMIN, Membership.Role.MANAGER)
+@transaction.atomic
 def company_settings(request):
-    settings_obj, _ = CompanyDocumentSettings.objects.get_or_create(company=request.active_company)
-    profile_form = CompanyProfileForm(request.POST or None, request.FILES or None, instance=request.active_company)
-    document_form = CompanyDocumentSettingsForm(request.POST or None, request.FILES or None, instance=settings_obj)
-    if request.method == "POST" and profile_form.is_valid() and document_form.is_valid():
+    from .branding_storage import DATABASE_PREFIX, promote_branding
+    from .models import CompanyBrandingFile
+
+    company = request.active_company
+    is_post = request.method == "POST"
+    if is_post:
+        company = Company.objects.select_for_update(no_key=True).get(pk=company.pk)
+    settings_obj, _ = CompanyDocumentSettings.objects.get_or_create(company=company)
+    branding_fields = (
+        (company, ("logo",)),
+        (settings_obj, ("quotation_watermark", "quotation_signature", "quotation_seal")),
+    )
+    previous_assets = {getattr(obj, name).name for obj, names in branding_fields for name in names}
+    data = request.POST if is_post else None
+    files = request.FILES if is_post else None
+    profile_form = CompanyProfileForm(data, files, instance=company)
+    document_form = CompanyDocumentSettingsForm(data, files, instance=settings_obj)
+    if is_post and all((profile_form.is_valid(), document_form.is_valid())):
         from .audit_diff import BANK_FIELDS, describe_changes
         # Capture old -> new values before saving (form.initial holds the old ones).
         changes = describe_changes(profile_form, document_form)
         bank_changes = describe_changes(document_form, only=BANK_FIELDS)
-        with transaction.atomic():
-            profile_form.save()
-            document_form.save()
-            from documents.services import record_audit
-            record_audit(company=request.active_company, actor=request.user, event="COMPANY_SETTINGS_UPDATED",
-                         obj=request.active_company,
-                         description="Updated: " + "; ".join(changes) if changes else "Saved with no field values changed",
-                         request=request)
-            if bank_changes:
-                # A separate, filterable event so a bank-detail change is never lost to truncation.
-                record_audit(company=request.active_company, actor=request.user, event="COMPANY_BANK_DETAILS_CHANGED",
-                             obj=request.active_company, description="; ".join(bank_changes), request=request)
+        for obj, names in branding_fields:
+            for name in names:
+                promote_branding(getattr(obj, name))
+        profile_form.save()
+        document_form.save()
+        current_assets = {getattr(obj, name).name for obj, names in branding_fields for name in names}
+        replaced = [name for name in previous_assets - current_assets if name and name.startswith(DATABASE_PREFIX)]
+        CompanyBrandingFile.objects.filter(company=company, name__in=replaced).delete()
+        from documents.services import record_audit
+        record_audit(company=company, actor=request.user, event="COMPANY_SETTINGS_UPDATED",
+                     obj=company,
+                     description="Updated: " + "; ".join(changes) if changes else "Saved with no field values changed",
+                     request=request)
+        if bank_changes:
+            # A separate, filterable event so a bank-detail change is never lost to truncation.
+            record_audit(company=company, actor=request.user, event="COMPANY_BANK_DETAILS_CHANGED",
+                         obj=company, description="; ".join(bank_changes), request=request)
         messages.success(request, "Company profile and document settings updated.")
         return redirect("company_settings")
     return render(request, "companies/settings.html", {
-        "profile_form": profile_form, "document_form": document_form,
+        "profile_form": profile_form, "document_form": document_form, "settings_invalid": is_post,
     })
 
 

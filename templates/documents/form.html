@@ -17,14 +17,32 @@
       {% for field in form.visible_fields %}
         {% if field.name == "client" or field.name == "vendor" %}
           <div data-party-field>
-            {% include "ui/field.html" with field=field required_hint=True only %}
+            {% if form.party_entry %}
+              <fieldset class="party-entry">
+                <legend class="form-label">{{ form.party_entry.label }}</legend>
+                {{ form.party_entry.errors }}
+                {{ form.party_entry }}
+              </fieldset>
+            {% endif %}
+            <div data-party-select>
+              {% include "ui/field.html" with field=field required_hint=True only %}
             {% if can_manage_party %}
               <div class="party-actions" hidden data-party-actions>
                 <a target="_blank" rel="noopener" data-party-edit>Edit selected {{ field.name }} (opens in a new tab)</a>
               </div>
             {% endif %}
+            </div>
+            {% if form.party_entry %}
+              <div class="party-manual" data-party-manual>
+                {% include "ui/field.html" with field=form.manual_party_name only %}
+                {% include "ui/field.html" with field=form.manual_party_email only %}
+                {% include "ui/field.html" with field=form.manual_party_gstin only %}
+                {% include "ui/field.html" with field=form.manual_party_address only %}
+                <p class="ui-help">The {{ field.name }} is saved to this workspace when you save the draft.</p>
+              </div>
+            {% endif %}
           </div>
-        {% elif field.name != "terms" and field.name != "notes" %}
+        {% elif field.name != "terms" and field.name != "notes" and field.name != "party_entry" and field.name|slice:":13" != "manual_party_" %}
           {% include "ui/field.html" with field=field required_hint=True only %}
         {% endif %}
       {% endfor %}

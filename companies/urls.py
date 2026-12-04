@@ -1,10 +1,14 @@
 from django.urls import path
-from . import views
+from . import mail_views, views
 urlpatterns = [
     path("select/", views.select_company, name="company_select"),
     path("logo/", views.company_logo, name="company_logo"),
     path("<int:company_id>/workspace-logo/", views.company_workspace_logo, name="company_workspace_logo"),
     path("settings/", views.company_settings, name="company_settings"),
+    path("settings/document-email/", mail_views.document_email_settings, name="company_document_email"),
+    path("settings/document-email/gmail/", mail_views.gmail_start, name="company_document_gmail_start"),
+    path("settings/document-email/gmail/callback/", mail_views.gmail_callback, name="company_document_gmail_callback"),
+    path("settings/document-email/default/", mail_views.use_portal_sender, name="company_document_email_default"),
     path("team/", views.team_members, name="company_team"),
     path("team/invite/", views.team_invite, name="company_team_invite"),
     path("team/<int:pk>/role/", views.team_change_role, name="company_team_change_role"),

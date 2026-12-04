@@ -4,6 +4,7 @@ from types import SimpleNamespace as NS
 
 from django.test import SimpleTestCase
 
+from .document_qr import document_qr_text
 from .pdf_template import amount_in_words, build_template_pdf, pan_from_gstin
 
 
@@ -49,6 +50,20 @@ class TemplateRenderTests(SimpleTestCase):
         for kind in ("invoice", "purchase_order", "quotation"):
             with self.subTest(kind=kind):
                 self.assertTrue(build_template_pdf(_document(), kind).startswith(b"%PDF"))
+
+    def test_qr_contains_cross_reader_document_details(self):
+        document = _document()
+        for kind, label, party_label in (("quotation", "Quotation", "Client"), ("invoice", "Invoice", "Client"),
+                                        ("purchase_order", "Purchase order", "Vendor")):
+            with self.subTest(kind=kind):
+                lines = document.items.all() * 5
+                payload = document_qr_text(document, kind, document.client, lines)
+                self.assertIn(f"{label}: {document.document_number}", payload)
+                self.assertIn(f"{party_label}: {document.client.name}", payload)
+                self.assertIn("Date: 2026-10-13", payload)
+                self.assertIn("Total: INR 365.80", payload)
+                self.assertIn("Line items: 5", payload)
+                self.assertIn("See PDF for 3 more.", payload)
 
     def test_intra_state_and_draft_render(self):
         pdf = build_template_pdf(_document(igst="0", cgst="27.90", sgst="27.90", status="DRAFT"), "invoice")

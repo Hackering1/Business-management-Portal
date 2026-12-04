@@ -61,6 +61,9 @@ class CompanySelectForm(forms.Form):
 class CompanyLogoInput(forms.ClearableFileInput):
     template_name = "companies/logo_input.html"
 
+    def is_initial(self, value):
+        return bool(value and value.storage.exists(value.name))
+
 
 class CompanyProfileForm(forms.ModelForm):
     class Meta:

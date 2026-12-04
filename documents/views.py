@@ -1,4 +1,5 @@
 from django.apps import apps
+from django.conf import settings
 from django.contrib import messages
 from django.db import transaction
 from django.core.exceptions import ValidationError
@@ -11,7 +12,7 @@ from django.utils.http import content_disposition_header
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST, require_safe
 from companies.decorators import company_required
-from companies.models import Membership
+from companies.models import CompanyEmailSender, Membership
 from .constants import FINANCIAL_DOCUMENTS, company_documents
 from .crud import visible_documents
 from .models import DocumentHistory, DocumentAttachment, DocumentEmailLog
@@ -252,4 +253,8 @@ def document_email(request, app_name, pk):
             else:
                 messages.error(request, log.error_message)
             return redirect(f"{app_name}_detail", pk=pk)
-    return render(request, "documents/email_form.html", {"form": form, "document": document, "app_name": app_name})
+    configured_sender = CompanyEmailSender.objects.filter(company_id=document.company_id).values_list("sender_email", flat=True).first()
+    return render(request, "documents/email_form.html", {
+        "form": form, "document": document, "app_name": app_name,
+        "sender_email": configured_sender or settings.DEFAULT_FROM_EMAIL,
+    })

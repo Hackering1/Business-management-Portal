@@ -89,6 +89,41 @@ class DraftEditPersistsHeaderFieldsTests(TestCase):
                 self.assertGreater(doc.igst_total, 0)
                 self.assertEqual(doc.items.get().quantity, 5)
 
+    def test_manual_parties_save_with_all_document_types(self):
+        from django.apps import apps
+
+        labels = {"quotation": "quotations.Quotation", "invoice": "invoices.Invoice",
+                  "purchase_order": "purchase_orders.PurchaseOrder"}
+        for kind, cfg in KINDS.items():
+            with self.subTest(kind=kind):
+                party_name = f"Counterparty for {kind}"
+                data = {
+                    cfg["party"]: self._party(kind, 0).pk,
+                    "party_entry": "manual", "manual_party_name": party_name,
+                    "manual_party_email": "contact@example.test", "manual_party_address": "12 Test Road",
+                    "document_date": date.today().isoformat(), "place_of_supply_state_code": "29",
+                    **cfg["extra"], **_items([ROW]),
+                }
+                response = self.http.post(reverse(f"{kind}_create"), data)
+                self.assertEqual(response.status_code, 302)
+                doc = apps.get_model(labels[kind]).objects.latest("pk")
+                party = getattr(doc, cfg["party"])
+                self.assertEqual((party.company_id, party.name, party.address, party.email),
+                                 (self.co.pk, party_name, "12 Test Road", "contact@example.test"))
+                option = self.http.get(reverse(f"{kind}_create")).context["form"].fields[cfg["party"]]
+                self.assertTrue(option.queryset.filter(pk=party.pk).exists())
+
+    def test_party_creation_rolls_back_with_a_failed_document(self):
+        data = {
+            "party_entry": "manual", "manual_party_name": "Should not be saved",
+            "document_date": date.today().isoformat(), "place_of_supply_state_code": "",
+            **_items([ROW]),
+        }
+        response = self.http.post(reverse("invoice_create"), data)
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["form"].non_field_errors())
+        self.assertFalse(BizClient.objects.filter(company=self.co, name="Should not be saved").exists())
+
     def test_finalized_document_cannot_be_overwritten_by_stale_edit_form(self):
         from quotations.models import Quotation
         q = Quotation.objects.create(company=self.co, client=self.client_a, document_number="Q/1", document_date=date.today(),
