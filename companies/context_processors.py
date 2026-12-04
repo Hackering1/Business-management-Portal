@@ -1,5 +1,6 @@
 from django.conf import settings
 
+from core.branding import PORTAL_CREDIT
 from .models import Membership
 
 
@@ -35,6 +36,7 @@ def company_context(request):
     user = getattr(request, "user", None)
     branding_dir = settings.BASE_DIR / "static" / "branding"
     context = {
+        "portal_credit": PORTAL_CREDIT,
         "active_company": company,
         "active_membership": membership,
         "has_brand_mark": (branding_dir / "technext-mark.png").is_file(),

@@ -3,7 +3,7 @@ from uuid import uuid4
 from django import forms
 from django.urls import reverse
 from django.utils import timezone
-from companies.constants import INDIAN_STATE_CHOICES
+from companies.constants import INDIAN_STATE_CHOICES, is_valid_gstin
 
 
 class DocumentItemFormMixin:
@@ -107,6 +107,75 @@ class PartySelect(forms.Select):
 
 
 class FinancialDocumentFormMixin:
+    def configure_party_entry(self, name):
+        self.party_field = name
+        field = self.fields[name]
+        if field.disabled:
+            return
+        field.required = False
+        field.empty_label = f"Select an existing {name}"
+        self.fields["party_entry"] = forms.ChoiceField(
+            label=f"How to enter the {name}", required=False, initial="select",
+            choices=[("select", f"Select existing {name}"), ("manual", f"Enter {name} manually")],
+            widget=forms.RadioSelect(attrs={"class": "form-check-input"}),
+        )
+        self.fields["manual_party_name"] = forms.CharField(
+            label=f"{name.capitalize()} name", max_length=200, required=False,
+            widget=forms.TextInput(attrs={"class": "form-control"}),
+        )
+        self.fields["manual_party_email"] = forms.EmailField(
+            label="Email", required=False, widget=forms.EmailInput(attrs={"class": "form-control"}),
+        )
+        self.fields["manual_party_gstin"] = forms.CharField(
+            label="GSTIN", max_length=15, required=False, widget=forms.TextInput(attrs={"class": "form-control"}),
+        )
+        self.fields["manual_party_address"] = forms.CharField(
+            label="Address", max_length=1000, required=False,
+            widget=forms.Textarea(attrs={"class": "form-control", "rows": 2}),
+        )
+        if self.is_bound and self.data.get("party_entry") == "manual":
+            # A previously selected value can remain in a draft when switching modes.
+            # Manual entry makes that dropdown irrelevant to the submission.
+            self.data = self.data.copy()
+            self.data.pop(name, None)
+
+    def clean(self):
+        data = super().clean()
+        if "party_entry" not in self.fields:
+            return data
+        name = self.party_field
+        if data.get("party_entry") == "manual":
+            if not data.get("manual_party_name"):
+                self.add_error("manual_party_name", f"Enter the {name} name.")
+            gstin = (data.get("manual_party_gstin") or "").upper()
+            if gstin and not is_valid_gstin(gstin):
+                self.add_error("manual_party_gstin", "Enter a valid 15-character GSTIN.")
+            elif gstin and self.fields[name].queryset.model.objects.filter(company=self.company, gstin=gstin).exists():
+                self.add_error("manual_party_gstin", f"A {name} with this GSTIN already exists. Select it from the dropdown.")
+            else:
+                data["manual_party_gstin"] = gstin
+        elif "party_entry" in data and not data.get(name) and name not in self.errors:
+            self.add_error(name, f"Select a {name} or choose manual entry.")
+        return data
+
+    def attach_manual_party(self, document):
+        if self.cleaned_data.get("party_entry") != "manual":
+            return None
+        name = self.party_field
+        model = self.fields[name].queryset.model
+        gstin = self.cleaned_data["manual_party_gstin"]
+        if gstin and model.objects.filter(company=self.company, gstin=gstin).exists():
+            raise forms.ValidationError(f"A {name} with this GSTIN already exists. Select it from the dropdown.")
+        party = model.objects.create(
+            company=self.company,
+            name=self.cleaned_data["manual_party_name"],
+            email=self.cleaned_data["manual_party_email"],
+            gstin=gstin,
+            address=self.cleaned_data["manual_party_address"],
+        )
+        setattr(document, name, party)
+        return party
+
     def allow_party_edit(self):
         for name in ("client", "vendor"):
             field = self.fields.get(name)

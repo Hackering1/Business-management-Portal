@@ -201,7 +201,7 @@ class ControlledRemediationTests(TestCase):
         workspace_logo = reverse("company_workspace_logo", args=[self.company.pk])
         dashboard = self.http.get(reverse("dashboard"))
         self.assertContains(dashboard, workspace_logo)
-        self.assertContains(dashboard, "Business Management is Portal Powered by TechNext")
+        self.assertContains(dashboard, "Business Management Portal is Powered By TechNext")
         logo = self.http.get(workspace_logo)
         self.assertEqual(logo["Content-Type"], "image/png")
         self.assertTrue(b"".join(logo.streaming_content).startswith(b"\x89PNG"))

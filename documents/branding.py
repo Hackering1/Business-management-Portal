@@ -1,6 +1,10 @@
 """Company-scoped PDF image preparation; never modifies uploaded originals."""
 from io import BytesIO
 from PIL import Image, ImageChops
+from reportlab.lib import colors
+from reportlab.lib.units import mm
+
+from core.branding import PORTAL_CREDIT
 
 
 def prepared_image(field):
@@ -30,3 +34,11 @@ def image_buffer(im):
     im.save(buf, format='PNG')
     buf.seek(0)
     return buf
+
+
+def draw_portal_stamp(canvas, doc):
+    canvas.saveState()
+    canvas.setFont("Helvetica", 7)
+    canvas.setFillColor(colors.HexColor("#526171"))
+    canvas.drawRightString(doc.pagesize[0] - doc.rightMargin, 5 * mm, PORTAL_CREDIT)
+    canvas.restoreState()

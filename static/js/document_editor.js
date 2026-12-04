@@ -5,6 +5,22 @@
   for (const party of form.querySelectorAll("[data-party-field]")) {
     const select = party.querySelector("select");
     const actions = party.querySelector("[data-party-actions]");
+    const selectedFields = party.querySelector("[data-party-select]");
+    const manualFields = party.querySelector("[data-party-manual]");
+    if (manualFields && selectedFields) {
+      const syncMode = () => {
+        const manual = party.querySelector('input[name="party_entry"]:checked')?.value === "manual";
+        manualFields.hidden = !manual;
+        selectedFields.hidden = manual;
+        for (const input of manualFields.querySelectorAll("input, textarea")) {
+          input.disabled = !manual;
+        }
+      };
+      for (const mode of party.querySelectorAll('input[name="party_entry"]')) {
+        mode.addEventListener("change", syncMode);
+      }
+      syncMode();
+    }
     if (!select || !actions) continue;
     const editLink = actions.querySelector("[data-party-edit]");
     const syncEditLink = () => {

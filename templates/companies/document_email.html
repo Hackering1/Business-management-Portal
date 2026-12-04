@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Outgoing document email{% endblock %}
+{% block content %}
+<nav class="page-crumb" aria-label="Breadcrumb"><a href="{% url 'company_settings' %}">Company settings</a><i class="bi bi-chevron-right" aria-hidden="true"></i><span aria-current="page">Outgoing document email</span></nav>
+<header class="page-heading">
+  {% include "ui/page_title.html" with title="Outgoing document email" description="Choose the sender for quotations, invoices and purchase orders from this workspace." %}
+</header>
+<section class="panel-card ui-section">
+  <header class="panel-head"><h2>Current sender</h2></header>
+  {% if sender %}
+    <p><strong>{{ sender.sender_email }}</strong> · {{ sender.get_provider_display }}</p>
+    <form method="post" action="{% url 'company_document_email_default' %}" data-progress>
+      {% csrf_token %}
+      <button class="btn btn-outline-secondary" type="submit">Use portal sender</button>
+    </form>
+  {% else %}
+    <p>Portal sender</p>
+  {% endif %}
+</section>
+<section class="panel-card ui-section">
+  <header class="panel-head"><h2>Gmail</h2></header>
+  {% if gmail_available %}
+    <p>Sign in with Google and allow permission to send document emails.</p>
+    <form method="post" action="{% url 'company_document_gmail_start' %}">
+      {% csrf_token %}
+      <button class="btn btn-outline-primary" type="submit">{% if sender.provider == "GMAIL" %}Reconnect Gmail{% else %}Connect Gmail{% endif %}</button>
+    </form>
+  {% else %}
+    <p>Google sign-in needs to be enabled by TechNext.</p>
+  {% endif %}
+</section>
+<section class="panel-card ui-section">
+  <header class="panel-head"><h2>Custom domain</h2></header>
+  {% if can_connect %}
+    <form method="post" data-progress>
+      {% csrf_token %}
+      {% include "ui/form_errors.html" with form=domain_form %}
+      <div class="form-grid">{% for field in domain_form %}{% include "ui/field.html" %}{% endfor %}</div>
+      <div class="ui-form-actions"><button class="btn btn-primary" type="submit">Save custom domain sender</button></div>
+    </form>
+  {% else %}
+    <p>Custom domain setup needs to be enabled by TechNext.</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -7,6 +7,9 @@ from django.db import transaction
 from django.utils import timezone
 from requests.exceptions import RequestException
 
+from companies.mail_sender import MailSenderError, send_document_message
+from companies.models import CompanyEmailSender
+
 from .constants import FINANCIAL_DOCUMENTS
 from .models import DocumentAttachment, DocumentEmailLog
 from .services import record_audit
@@ -73,12 +76,15 @@ def send_financial_document_email(document, app_name, actor, recipient, subject,
         )
 
     try:
+        sender = CompanyEmailSender.objects.filter(company_id=document.company_id).first()
         message = EmailMessage(
-            subject=subject, body=body, from_email=settings.DEFAULT_FROM_EMAIL,
+            subject=subject, body=body, from_email=sender.sender_email if sender else settings.DEFAULT_FROM_EMAIL,
             to=[recipient], cc=[address.strip() for address in (cc or "").split(",") if address.strip()],
         )
         message.attach(log.attachment_name, pdf_bytes, "application/pdf")
-        if message.send(fail_silently=False) != 1:
+        if sender:
+            send_document_message(sender, message, log.attachment_name, pdf_bytes)
+        elif message.send(fail_silently=False) != 1:
             raise RuntimeError("The email backend did not acknowledge submission.")
     except Exception as exc:
         logger.warning("Document email submission %s raised %s.", log.pk, type(exc).__name__)
@@ -86,6 +92,8 @@ def send_financial_document_email(document, app_name, actor, recipient, subject,
         log.status = DocumentEmailLog.Status.UNCERTAIN if uncertain else DocumentEmailLog.Status.FAILED
         if uncertain:
             log.error_message = "Delivery is unconfirmed. Check the provider before sending again."
+        elif isinstance(exc, MailSenderError):
+            log.error_message = str(exc)
         else:
             log.error_message = f"Email submission failed ({type(exc).__name__}). Contact your administrator."
     else:

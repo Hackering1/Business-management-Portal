@@ -22,14 +22,29 @@ class PortalLoginView(LoginView):
         response = super().form_valid(form)
         request = self.request
         company_id = request.session.pop(WORKSPACE_SIGNIN_COMPANY, None)
+        if request.user.is_platform_admin:
+            if company_id is not None:
+                messages.info(request, "Use a company account to access a workspace.")
+            return response
+
+        memberships = CompanySelectForm(user=request.user).fields["membership"].queryset
         if company_id is not None:
-            if not request.user.is_platform_admin:
-                memberships = CompanySelectForm(user=request.user).fields["membership"].queryset
-                membership = memberships.filter(company_id=company_id).first()
-                if membership is not None:
-                    request.session["active_membership_id"] = membership.pk
-                    return redirect("dashboard")
+            membership = memberships.filter(company_id=company_id).first()
+            if membership is not None:
+                request.session["active_membership_id"] = membership.pk
+                return redirect("dashboard")
             messages.info(request, "This account does not have access to the selected workspace.")
+            return response
+
+        current_id = request.session.get("active_membership_id")
+        if current_id and memberships.filter(pk=current_id).exists():
+            return response
+        request.session.pop("active_membership_id", None)
+        choices = list(memberships.values_list("pk", flat=True)[:2])
+        if len(choices) == 1:
+            request.session["active_membership_id"] = choices[0]
+            if not self.get_redirect_url():
+                return redirect("dashboard")
         return response
 
 class PortalPasswordResetView(PasswordResetView):

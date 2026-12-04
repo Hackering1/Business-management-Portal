@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.db import IntegrityError, models, transaction
 from django.utils.text import slugify
+from .branding_storage import BrandingStorage, branding_upload_name
 from .constants import INDIAN_STATE_CHOICES
 
 class Company(models.Model):
@@ -16,7 +17,7 @@ class Company(models.Model):
     gstin = models.CharField(max_length=15, blank=True)
     state_code = models.CharField(max_length=2, choices=INDIAN_STATE_CHOICES, blank=True, default="", help_text="Indian GST state code used to determine intra-state or inter-state tax.")
     address = models.TextField(blank=True)
-    logo = models.ImageField(upload_to="company_logos/", blank=True)
+    logo = models.ImageField(upload_to=branding_upload_name, storage=BrandingStorage(), blank=True)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -104,9 +105,9 @@ class CompanyDocumentSettings(models.Model):
     quotation_signatory = models.CharField(max_length=160, blank=True)
     quotation_designation = models.CharField(max_length=120, blank=True)
     quotation_place = models.CharField(max_length=120, blank=True)
-    quotation_watermark = models.ImageField(upload_to="quotation_watermarks/", blank=True)
-    quotation_signature = models.ImageField(upload_to="quotation_signatures/", blank=True)
-    quotation_seal = models.ImageField(upload_to="quotation_seals/", blank=True)
+    quotation_watermark = models.ImageField(upload_to=branding_upload_name, storage=BrandingStorage(), blank=True)
+    quotation_signature = models.ImageField(upload_to=branding_upload_name, storage=BrandingStorage(), blank=True)
+    quotation_seal = models.ImageField(upload_to=branding_upload_name, storage=BrandingStorage(), blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     def clean(self):
@@ -127,3 +128,23 @@ class CompanyDocumentSettings(models.Model):
 
     def __str__(self):
         return f"Document settings — {self.company}"
+
+
+class CompanyEmailSender(models.Model):
+    """Optional sender for commercial documents in one company."""
+
+    class Provider(models.TextChoices):
+        GMAIL = "GMAIL", "Gmail"
+        RESEND = "RESEND", "Custom domain (Resend)"
+
+    company = models.OneToOneField(Company, on_delete=models.CASCADE, related_name="email_sender")
+    provider = models.CharField(max_length=10, choices=Provider.choices)
+    sender_email = models.EmailField()
+    encrypted_credential = models.TextField(editable=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class CompanyBrandingFile(models.Model):
+    name = models.CharField(max_length=100, primary_key=True)
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="branding_files")
+    content = models.BinaryField(editable=False)

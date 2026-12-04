@@ -79,6 +79,26 @@ class WorkspaceExperienceTests(TestCase):
         self.assertEqual(workspace.get(reverse("platform_overview")).status_code, 403)
         self.assertRedirects(workspace.get(reverse("home")), reverse("dashboard"))
 
+    def test_sign_in_opens_the_only_active_workspace_for_every_company_role(self):
+        self.beta_membership.is_active = False
+        self.beta_membership.save(update_fields=["is_active"])
+        for user, member in ((self.admin, self.admin_membership), (self.manager, self.manager_membership),
+                             (self.staff, self.staff_membership)):
+            with self.subTest(role=member.role):
+                http = HttpClient()
+                response = http.post(reverse("login"), {"username": user.username, "password": PASSWORD})
+                self.assertRedirects(response, reverse("dashboard"))
+                self.assertEqual(http.session["active_membership_id"], member.pk)
+
+    def test_multiple_workspaces_still_require_selection_and_cannot_create_workspaces(self):
+        http = HttpClient()
+        response = http.post(reverse("login"), {"username": self.admin.username, "password": PASSWORD}, follow=True)
+        self.assertEqual(response.redirect_chain[-1], (reverse("company_select"), 302))
+        self.assertNotIn("active_membership_id", http.session)
+        self.assertNotContains(response, reverse("company_create"))
+        self.assertEqual(http.post(reverse("company_create"), {"name": "Unauthorized"}).status_code, 403)
+        self.assertFalse(Company.objects.filter(name="Unauthorized").exists())
+
     def test_system_register_points_to_the_company_workspace(self):
         platform = HttpClient()
         platform.force_login(self.platform)

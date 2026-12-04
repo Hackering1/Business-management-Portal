@@ -11,9 +11,8 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 from django.utils import timezone
-from .branding import prepared_image, image_buffer
-from reportlab.graphics.barcode.qr import QrCodeWidget
-from reportlab.graphics.shapes import Drawing
+from .branding import draw_portal_stamp, prepared_image, image_buffer
+from .document_qr import document_qr
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_RIGHT
 from reportlab.lib.pagesizes import A4
@@ -130,16 +129,6 @@ def _generated_stamp():
 
 
 # ---------------------------------------------------------------- builder
-def _reference_qr(document, document_type, width):
-    document_label = "Invoice" if document_type == "invoice" else "Purchase order"
-    payload = f"{document_label}: {document.document_number}\nDate: {document.document_date:%Y-%m-%d}"
-    size = 24 * mm
-    widget = QrCodeWidget(payload, x=width - size, barWidth=size, barHeight=size, barLevel="M")
-    drawing = Drawing(width, size)
-    drawing.add(widget)
-    return drawing
-
-
 def build_template_pdf(document, document_type):
     if document_type == "quotation":
         from .quotation_pdf import build_quotation_pdf
@@ -220,6 +209,7 @@ def build_template_pdf(document, document_type):
 
     # --- bill-to (left) and number/date (right)
     party = getattr(document, "client", None) or getattr(document, "vendor", None)
+    items = list(document.items.all())
     party_lines = [Paragraph(f"{labels['party']}:", strong), Paragraph(escape(party.name), strong)]
     detail = []
     if getattr(party, "contact_person", ""):
@@ -242,9 +232,8 @@ def build_template_pdf(document, document_type):
             meta.append(Paragraph(f"{label} : <b>{value:%d-%b-%y}</b>", right))
     if document.place_of_supply_state_code:
         meta.append(Paragraph(f"Place of Supply : <b>{escape(document.get_place_of_supply_state_code_display())} ({document.place_of_supply_state_code})</b>", right))
-    if getattr(document, "status", "") not in {"DRAFT", "CANCELLED"}:
-        meta += [Spacer(1, 2 * mm), _reference_qr(document, document_type, width * .45),
-                 Paragraph(f"{'Invoice' if is_invoice else 'Order'} reference QR", right)]
+    meta += [Spacer(1, 2 * mm), document_qr(document, document_type, party, items, width * .45),
+             Paragraph("Scan for document details", right)]
     block = Table([[party_lines, meta]], colWidths=[width * 0.55, width * 0.45])
     block.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
                                ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 0)]))
@@ -256,7 +245,6 @@ def build_template_pdf(document, document_type):
     story.append(Spacer(1, 5 * mm))
 
     # --- line items
-    items = list(document.items.all())
     intra = bool(document.cgst_total or document.sgst_total) and not document.igst_total
     tax_head = "IGST %" if document.igst_total and not intra and not document.cgst_total else "GST %"
     show_hsn = prefs.show_hsn_sac if prefs else True
@@ -342,5 +330,5 @@ def build_template_pdf(document, document_type):
     story.append(KeepTogether([HRFlowable(width="100%", thickness=0.6, color=RULE, spaceBefore=2 * mm, spaceAfter=2 * mm),
                                Paragraph("<br/>".join(footer_lines), footer)]))
 
-    pdf.build(story)
+    pdf.build(story, onFirstPage=draw_portal_stamp, onLaterPages=draw_portal_stamp)
     return buffer.getvalue()

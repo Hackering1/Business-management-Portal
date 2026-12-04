@@ -4,7 +4,8 @@ from io import BytesIO
 from xml.sax.saxutils import escape
 from reportlab.lib import colors
 from reportlab.lib.utils import ImageReader
-from .branding import prepared_image, image_buffer
+from .branding import draw_portal_stamp, prepared_image, image_buffer
+from .document_qr import document_qr
 from reportlab.lib.enums import TA_CENTER, TA_RIGHT
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
@@ -54,7 +55,7 @@ def build_quotation_pdf(document):
     footer_text = ' | '.join(v for v in [company.address, ('CIN: ' + getattr(prefs, 'quotation_cin', '')) if getattr(prefs, 'quotation_cin', '') else ''] if v)
     footer = lines([footer_text, getattr(prefs, 'footer_text', '')], ParagraphStyle('quote-footer', parent=small, alignment=TA_CENTER))
     _, fh = footer.wrap(width, 1000)
-    doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=margin, rightMargin=margin, topMargin=8*mm, bottomMargin=max(18*mm, fh+25))
+    doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=margin, rightMargin=margin, topMargin=8*mm, bottomMargin=max(18*mm, fh+42))
     watermark = prepared_image(getattr(prefs, 'quotation_watermark', None))
     if watermark is not None:
         watermark.putalpha(watermark.getchannel('A').point(lambda a: int(a * .06)))
@@ -64,8 +65,9 @@ def build_quotation_pdf(document):
             canvas.drawImage(watermark, A4[0]/2-42*mm, A4[1]/2-42*mm, 84*mm, 84*mm, preserveAspectRatio=True, anchor='c', mask='auto')
         for i in range(100):
             canvas.setFillColor(colors.Color(.05 + .65*i/100, .55 + .35*i/100, .78 + .18*i/100))
-            canvas.rect(margin+(A4[0]-2*margin)*i/100, fh+18, (A4[0]-2*margin)/100+.2, 3, stroke=0, fill=1)
-        footer.drawOn(canvas, margin+6, 12)
+            canvas.rect(margin+(A4[0]-2*margin)*i/100, fh+31, (A4[0]-2*margin)/100+.2, 3, stroke=0, fill=1)
+        footer.drawOn(canvas, margin+6, 25)
+        draw_portal_stamp(canvas, doc)
     logo = image(company.logo, 42*mm, 22*mm) if getattr(prefs, 'show_logo', True) else ''
     header = Table([[logo or p(legal, strong), lines([company.phone, company.email, getattr(prefs, 'quotation_website', '')], right)]], colWidths=[width*.45,width*.55])
     header.setStyle(TableStyle([('VALIGN',(0,0),(-1,-1),'TOP'),('LEFTPADDING',(0,0),(-1,-1),0),('RIGHTPADDING',(0,0),(-1,-1),0)]))
@@ -82,7 +84,12 @@ def build_quotation_pdf(document):
     recipient_contact = party.contact_person if party.contact_person.casefold() != party.name.casefold() else ''
     recipient.append(lines([recipient_contact, party.address, getattr(party, "email", ""),
                             "GSTIN: " + party.gstin if getattr(party, "gstin", "") else ""]))
-    metadata = lines([f'Quotation No.: {document.document_number}', f'Date: {document.document_date:%d %B %Y}'], right)
+    items = list(document.items.all())
+    metadata = [
+        lines([f'Quotation No.: {document.document_number}', f'Date: {document.document_date:%d %B %Y}'], right),
+        Spacer(1, 2*mm), document_qr(document, 'quotation', party, items, width*.45 - 18),
+        p('Scan for document details', right),
+    ]
     details = Table([[recipient, metadata]], colWidths=[width*.55, width*.45])
     details.setStyle(TableStyle([
         ('BACKGROUND', (0, 0), (-1, -1), HEADER_BG), ('VALIGN', (0, 0), (-1, -1), 'TOP'),
@@ -96,7 +103,6 @@ def build_quotation_pdf(document):
     story.append(p('Price schedule', heading))
     rows = [[p('No.', strong), p('Item / service description', strong), p('Qty', numeric),
              p('Unit', strong), p(f'Rate ({rupee})', numeric), p(f'Amount ({rupee})\nexcl. GST', numeric)]]
-    items = list(document.items.all())
     for i,item in enumerate(items,1):
         details=[item.description]
         if getattr(prefs,'show_hsn_sac',True) and item.hsn_sac: details.append('HSN/SAC: '+item.hsn_sac)

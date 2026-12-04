@@ -40,7 +40,7 @@ class QuotationForm(FinancialDocumentFormMixin, forms.ModelForm):
         cleaned = super().clean()
         enquiry = cleaned.get("enquiry")
         client = cleaned.get("client")
-        if enquiry and client and enquiry.client_id != client.pk:
+        if enquiry and (cleaned.get("party_entry") == "manual" or (client and enquiry.client_id != client.pk)):
             if enquiry.pk == self.instance.enquiry_id:
                 cleaned["enquiry"] = None
             else:
