@@ -48,6 +48,9 @@
     <section class="panel-card mb-4" aria-labelledby="doc-info">
       <div class="panel-head"><h2 id="doc-info">Document information</h2></div>
       <div class="access-detail"><small>Created by</small><strong>{{ document.created_by }}</strong></div>
+      {% if app_name == "quotation" and document.enquiry_reference_number %}
+        <div class="access-detail"><small>Enquiry Ref No.</small><strong class="text-break">{{ document.enquiry_reference_number }}</strong></div>
+      {% endif %}
       <div class="access-detail"><small>Place of supply</small><strong>{{ document.get_place_of_supply_state_code_display|default:"Not specified" }}</strong></div>
       <div class="access-detail"><small>Taxable value</small><strong>₹ {{ document.taxable_total|floatformat:"2g" }}</strong></div>
       {% if app_name == "invoice" %}

@@ -17,6 +17,7 @@ class Quotation(FinancialDocument):
 
     client = models.ForeignKey(Client, on_delete=models.PROTECT, related_name="quotations")
     enquiry = models.ForeignKey(Enquiry, on_delete=models.SET_NULL, null=True, blank=True, related_name="quotations")
+    enquiry_reference_number = models.CharField("Enquiry Ref No.", max_length=120, blank=True, default="")
     subject = models.CharField(max_length=220)
     valid_until = models.DateField(null=True, blank=True)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.DRAFT)
