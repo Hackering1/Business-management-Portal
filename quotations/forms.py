@@ -10,10 +10,14 @@ from .models import Quotation, QuotationItem
 class QuotationForm(FinancialDocumentFormMixin, forms.ModelForm):
     class Meta(FinancialDocumentFormMixin.Meta):
         model = Quotation
-        fields = ["client", "enquiry", "subject", "document_date", "valid_until", "place_of_supply_state_code", "terms", "notes"]
+        fields = [
+            "client", "enquiry", "subject", "enquiry_reference_number", "document_date",
+            "valid_until", "place_of_supply_state_code", "terms", "notes",
+        ]
         widgets = {
             **FinancialDocumentFormMixin.Meta.widgets,
             "subject": forms.TextInput(attrs={"class": "form-control"}),
+            "enquiry_reference_number": forms.TextInput(attrs={"class": "form-control"}),
             "valid_until": forms.DateInput(attrs={"type": "date", "class": "form-control"}),
             "client": forms.Select(attrs={"class": "form-select"}),
             "enquiry": forms.HiddenInput(),

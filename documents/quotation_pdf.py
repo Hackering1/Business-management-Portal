@@ -75,8 +75,8 @@ def build_quotation_pdf(document):
     status = getattr(document,'status','')
     if status in ('DRAFT','CANCELLED','REJECTED','EXPIRED'):
         story.append(p(status, center))
-    enquiry = getattr(document,'enquiry',None)
-    ref = getattr(enquiry,'enquiry_number','') if enquiry and getattr(enquiry,'company_id',None)==getattr(document,'company_id',None) else ''
+    entered_reference = getattr(document, "enquiry_reference_number", "")
+    enquiry = getattr(document, "enquiry", None) if not entered_reference else None
     party = document.client
     if getattr(party,'company_id',None)!=getattr(document,'company_id',None):
         raise ValueError('Quotation client belongs to another company')
@@ -99,7 +99,10 @@ def build_quotation_pdf(document):
     story += [details, Spacer(1, 3*mm)]
     subject = getattr(document,'subject','')
     if subject: story.append(p('Subject: '+(subject if subject.lower().startswith('quotation') else 'Quotation for '+subject),strong))
-    if ref: story.append(p('Reference: Enquiry No. '+ref,strong))
+    if entered_reference:
+        story.append(p(f"Enquiry Ref No.: {entered_reference}", strong))
+    elif enquiry and enquiry.company_id == document.company_id and enquiry.enquiry_number:
+        story.append(p(f"Reference: Enquiry No. {enquiry.enquiry_number}", strong))
     story.append(p('Price schedule', heading))
     rows = [[p('No.', strong), p('Item / service description', strong), p('Qty', numeric),
              p('Unit', strong), p(f'Rate ({rupee})', numeric), p(f'Amount ({rupee})\nexcl. GST', numeric)]]

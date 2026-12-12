@@ -33,6 +33,9 @@ class QuotationWorkflowTests(TestCase):
 
     def test_staff_can_create_quotation_draft(self):
         self.activate(self.staff_membership)
+        create_page = self.client.get(reverse("quotation_create"))
+        self.assertContains(create_page, "Enquiry Ref No.")
+        self.assertFalse(create_page.context["form"].fields["enquiry_reference_number"].required)
         payload = {
             "client": self.client_record.pk, "subject": "Annual support", "document_date": "2026-11-23",
             "valid_until": "2026-12-23", "place_of_supply_state_code": "29", "terms": "Net 15", "notes": "",
@@ -44,6 +47,7 @@ class QuotationWorkflowTests(TestCase):
         self.assertEqual(response.status_code, 302)
         quotation = Quotation.objects.get(company=self.company)
         self.assertEqual(quotation.status, Quotation.Status.DRAFT)
+        self.assertEqual(quotation.enquiry_reference_number, "")
         self.assertEqual(quotation.document_number, "QT/2026-27/000001")
         self.assertEqual(quotation.grand_total, Decimal("212.40"))
         self.assertEqual(quotation.items.count(), 1)

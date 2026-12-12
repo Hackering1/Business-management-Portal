@@ -32,7 +32,11 @@ ROW = dict(description="Widget", hsn_sac="1234", quantity="2", unit="Nos", unit_
 
 # app -> (create url, edit url, list of editable header fields, party model field, parent fk name)
 KINDS = {
-    "quotation": dict(party="client", fk="quotation", extra={"subject": "S1", "valid_until": "", "enquiry": ""}, changed={"subject": "S2"}),
+    "quotation": dict(
+        party="client", fk="quotation",
+        extra={"subject": "S1", "valid_until": "", "enquiry": "", "enquiry_reference_number": "RFQ/2026-001"},
+        changed={"subject": "S2", "enquiry_reference_number": "RFQ/2026-002 & Co"},
+    ),
     "invoice": dict(party="client", fk="invoice", extra={"quotation": "", "due_date": ""}, changed={}),
     "purchase_order": dict(party="vendor", fk="purchase_order", extra={"expected_delivery_date": "", "delivery_address": "Addr 1"}, changed={"delivery_address": "Addr 2"}),
 }
@@ -66,6 +70,9 @@ class DraftEditPersistsHeaderFieldsTests(TestCase):
                 r = self.http.post(reverse(f"{kind}_create"), data)
                 self.assertEqual(r.status_code, 302)
                 doc = model.objects.latest("pk")
+                if kind == "quotation":
+                    self.assertEqual(doc.enquiry_reference_number, "RFQ/2026-001")
+                    self.assertIsNone(doc.enquiry_id)
                 self.assertEqual(doc.cgst_total + doc.sgst_total, doc.tax_total)
                 self.assertEqual(doc.igst_total, 0)
                 item = doc.items.get()
@@ -83,6 +90,11 @@ class DraftEditPersistsHeaderFieldsTests(TestCase):
                 self.assertEqual(doc.notes, "new notes")
                 for field, value in cfg["changed"].items():
                     self.assertEqual(getattr(doc, field), value)
+                if kind == "quotation":
+                    for route, args in (("quotation_detail", [doc.pk]), ("document_preview", [kind, doc.pk])):
+                        response = self.http.get(reverse(route, args=args))
+                        self.assertContains(response, "Enquiry Ref No.")
+                        self.assertContains(response, "RFQ/2026-002 &amp; Co")
                 # GST type must follow the *saved* place of supply (inter-state => IGST only).
                 self.assertEqual(doc.cgst_total, 0)
                 self.assertEqual(doc.sgst_total, 0)

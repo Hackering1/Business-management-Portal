@@ -22,6 +22,9 @@
       <h3 class="paper-kind">{% if app_name == "quotation" %}Quotation{% elif app_name == "purchase_order" %}Purchase order{% else %}Tax invoice{% endif %}</h3>
       <dl>
         <div><dt>Document no.</dt><dd><strong>{{ document.document_number }}</strong></dd></div>
+        {% if app_name == "quotation" and document.enquiry_reference_number %}
+          <div><dt>Enquiry Ref No.</dt><dd class="text-break">{{ document.enquiry_reference_number }}</dd></div>
+        {% endif %}
         <div><dt>Date</dt><dd>{{ document.document_date|date:"d M Y" }}</dd></div>
         {% if document.due_date %}<div><dt>Due date</dt><dd>{{ document.due_date|date:"d M Y" }}</dd></div>{% endif %}
         {% if document.valid_until %}<div><dt>Valid until</dt><dd>{{ document.valid_until|date:"d M Y" }}</dd></div>{% endif %}
