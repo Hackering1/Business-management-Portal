@@ -5,7 +5,6 @@ from xml.sax.saxutils import escape
 from reportlab.lib import colors
 from reportlab.lib.utils import ImageReader
 from .branding import draw_portal_stamp, prepared_image, image_buffer
-from .document_qr import document_qr
 from reportlab.lib.enums import TA_CENTER, TA_RIGHT
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
@@ -87,8 +86,6 @@ def build_quotation_pdf(document):
     items = list(document.items.all())
     metadata = [
         lines([f'Quotation No.: {document.document_number}', f'Date: {document.document_date:%d %B %Y}'], right),
-        Spacer(1, 2*mm), document_qr(document, 'quotation', party, items, width*.45 - 18),
-        p('Scan for document details', right),
     ]
     details = Table([[recipient, metadata]], colWidths=[width*.55, width*.45])
     details.setStyle(TableStyle([
