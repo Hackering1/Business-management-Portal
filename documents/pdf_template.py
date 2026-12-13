@@ -12,7 +12,6 @@ from xml.sax.saxutils import escape
 
 from django.utils import timezone
 from .branding import draw_portal_stamp, prepared_image, image_buffer
-from .document_qr import document_qr
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_RIGHT
 from reportlab.lib.pagesizes import A4
@@ -232,8 +231,6 @@ def build_template_pdf(document, document_type):
             meta.append(Paragraph(f"{label} : <b>{value:%d-%b-%y}</b>", right))
     if document.place_of_supply_state_code:
         meta.append(Paragraph(f"Place of Supply : <b>{escape(document.get_place_of_supply_state_code_display())} ({document.place_of_supply_state_code})</b>", right))
-    meta += [Spacer(1, 2 * mm), document_qr(document, document_type, party, items, width * .45),
-             Paragraph("Scan for document details", right)]
     block = Table([[party_lines, meta]], colWidths=[width * 0.55, width * 0.45])
     block.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
                                ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 0)]))
