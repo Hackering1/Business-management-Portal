@@ -1,4 +1,7 @@
 from django.urls import reverse
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from inventory.bulk_import import _preview
 
 from core.testing import login
 from documents.models import AuditEvent
@@ -75,3 +78,37 @@ class BulkProductImportTests(CatalogueCase):
         self.assertTrue(result.context["token"])
         data = self.header + "Local product,NEW-3,EQ,NOS,TRADING\n"
         self.assertContains(self.preview(data), "product with this name and category already exists")
+
+    def test_maximum_batch_has_bounded_queries_and_audit(self):
+        data = self.header + "".join(
+            f"Catalogue product {i},BATCH-{i},EQ,NOS,SPARE\n"
+            for i in range(250)
+        )
+        # No database calls per row during the preview, even at maximum capacity.
+        with self.assertNumQueries(3):
+            rows, products = _preview(data, self.company)
+        self.assertEqual(len(rows), 250)
+        self.assertEqual(len(products), 250)
+        token = self.preview(data).context["token"]
+        self.assertTrue(token)
+        with CaptureQueriesContext(connection) as queries:
+            response = self.consume(data, token)
+        self.assertLess(len(queries), 50, "Import must not issue queries for every product.")
+        self.assertRedirects(response, reverse("inventory_product_list"))
+        self.assertEqual(Product.objects.filter(company=self.company, sku__startswith="BATCH-").count(), 250)
+        self.assertEqual(AuditEvent.objects.filter(company=self.company, event="INVENTORY_CREATE").count(), 250)
+        self.assertFalse(Product.objects.filter(company=self.company, sku__startswith="BATCH-", purchase_price__isnull=False).exists())
+        self.assertFalse(Product.objects.filter(company=self.company, sku__startswith="BATCH-", selling_price__isnull=False).exists())
+        self.assertEqual(Product.objects.filter(company=self.other).count(), 1)
+
+    def test_scalar_validators_and_cross_identifier_collision(self):
+        self.product.product_code = "PRODUCT-CODE"
+        self.product.save(update_fields=["product_code"])
+        for name, sku in (("Invalid", "bad sku"), ("x" * 201, "GOOD-SKU"),
+                          ("Invalid", "A" * 65), ("Invalid", "PRODUCT-CODE"),
+                          ("Bad\x00name", "GOOD-SKU")):
+            with self.subTest(name=name, sku=sku):
+                result = self.preview(self.header + f"{name},{sku},EQ,NOS,SPARE\n")
+                self.assertEqual(result.context["error_count"], 1)
+                self.assertFalse(result.context["token"])
+        self.assertEqual(Product.objects.filter(company=self.company).count(), 1)
