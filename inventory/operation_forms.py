@@ -19,7 +19,12 @@ class OperationForm(CompanyForm):
                 model=field.queryset.model
                 if model==Warehouse: qs=access_warehouses(request)
                 elif model==WarehouseLocation: qs=access_locations(request)
-                elif model==StockLine: qs=StockLine.objects.filter(company=self.company,document__in=accessible_documents(request),document__status='POSTED')
+                elif model==StockLine:
+                    # The choice label reads document.reference and product.sku.
+                    # Load those in the same query instead of two lookups per
+                    # historical stock line on every rendered form.
+                    qs=StockLine.objects.filter(company=self.company,document__in=accessible_documents(request),document__status='POSTED').select_related('document','product')
+                elif model==ProductBatch: qs=model.objects.filter(company=self.company).select_related('product')
                 elif model==PurchaseOrderItem:
                     qs=model.objects.filter(purchase_order__company=self.company,purchase_order__status__in=['ISSUED','ACKNOWLEDGED'],product__company=self.company)
                     if request.active_membership.role==Membership.Role.STAFF:qs=qs.filter(purchase_order__created_by=request.user)
