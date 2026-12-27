@@ -30,7 +30,12 @@ class DocumentHistoryAdmin(admin.ModelAdmin):
 class DocumentAttachmentAdmin(admin.ModelAdmin):
     list_display = ("company", "document_type", "original_filename", "generated_by", "created_at")
     list_filter = ("company", "document_type")
-    readonly_fields = ("company", "content_type", "object_id", "document_type", "file", "original_filename", "generated_by", "created_at")
+    readonly_fields = ("company", "content_type", "object_id", "document_type", "file_reference", "original_filename", "generated_by", "created_at")
+    fields = readonly_fields
+
+    @admin.display(description="Private file reference")
+    def file_reference(self, obj):
+        return obj.file.name
 
     def has_add_permission(self, request):
         return False

@@ -12,6 +12,7 @@
   </div>
 </div>
 {% if document.status == "DRAFT" and document.branch_billing_pending %}<div class="alert alert-warning">Draft only: GST registration is pending confirmation. Not for issue.</div>{% endif %}
+{% if document.status != "DRAFT" and not document.branch_id %}<div class="alert alert-info">Historical record view: saved amounts are shown, but company details may reflect the current profile. Use the original issued PDF for the original billing identity.</div>{% endif %}
 <article class="panel-card document-paper" aria-label="Saved document">
   <header class="paper-header">
     <div>

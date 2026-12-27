@@ -6,6 +6,7 @@ from pathlib import Path
 from uuid import uuid4
 from companies.models import Company, CompanyOwnedModel
 from .constants import INDIAN_STATE_CHOICES
+from .pdf_storage import DATABASE_PREFIX, DocumentPDFStorage
 
 
 class DocumentSequence(models.Model):
@@ -117,7 +118,17 @@ class DocumentHistory(models.Model):
 
 def document_attachment_path(instance, filename):
     safe_name = Path(filename).name.replace(" ", "_")
-    return f"documents/company_{instance.company_id}/{instance.document_type}/{uuid4().hex}_{safe_name}"
+    if not instance.company_id:
+        raise ValueError("A company is required to store a PDF.")
+    return f"{DATABASE_PREFIX}{instance.company_id}/{instance.document_type}/{uuid4().hex}_{safe_name}"
+
+
+class DocumentPDFBlob(models.Model):
+    """Private binary snapshot, stored transactionally with DocumentAttachment."""
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="document_pdf_blobs")
+    name = models.CharField(max_length=255, unique=True)
+    content = models.BinaryField(editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
 
 
 class DocumentAttachment(models.Model):
@@ -126,7 +137,7 @@ class DocumentAttachment(models.Model):
     object_id = models.PositiveBigIntegerField()
     document = GenericForeignKey("content_type", "object_id")
     document_type = models.CharField(max_length=24)
-    file = models.FileField(upload_to=document_attachment_path)
+    file = models.FileField(upload_to=document_attachment_path, storage=DocumentPDFStorage(), max_length=255)
     original_filename = models.CharField(max_length=255)
     generated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="generated_document_files")
     created_at = models.DateTimeField(auto_now_add=True)
