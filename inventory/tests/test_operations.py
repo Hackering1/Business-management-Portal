@@ -326,7 +326,7 @@ class OperationsTests(CatalogueCase):
         # warehouses, all available to the admin in the source selector.
         def add_history(reference, start, end):
             history = StockDocument.objects.create(
-                company=self.company, reference=reference, kind="OPENING",
+                company=self.company, reference=reference, kind="ADJUST_IN",
                 created_by=self.admin, reason="Regression test",
             )
             StockLine.objects.bulk_create([
