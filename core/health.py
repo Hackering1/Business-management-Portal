@@ -19,6 +19,7 @@ def readiness(request):
             ("invoices", "0003_document_branch"),
             ("quotations", "0004_document_branch"),
             ("purchase_orders", "0003_document_branch"),
+            ("documents", "0003_durable_document_pdf"),
         )
         migrated = all(MigrationRecorder.Migration.objects.filter(app=app, name=name).exists()
                        for app, name in required)

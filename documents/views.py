@@ -115,7 +115,7 @@ def _document_pdf_response(request, app_name, pk, *, as_attachment):
                 content_type="application/pdf",
             )
         except (OSError, ValueError):
-            return HttpResponse("The stored document PDF is unavailable. Contact your administrator.", status=404)
+            return HttpResponse("The original issued PDF is unavailable. The saved commercial record remains accessible in Print view. Contact your administrator to recover the original PDF.", status=404)
     elif document.status != "DRAFT":
         return HttpResponse("The finalized document PDF is unavailable. Contact your administrator.", status=404)
     else:

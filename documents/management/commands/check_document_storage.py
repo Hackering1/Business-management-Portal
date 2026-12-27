@@ -3,7 +3,7 @@ from pathlib import PurePosixPath
 from django.core.files.storage import default_storage
 from django.core.management.base import BaseCommand, CommandError
 
-from documents.models import DocumentAttachment
+from documents.models import DocumentAttachment, DocumentPDFBlob
 
 
 class Command(BaseCommand):
@@ -13,7 +13,7 @@ class Command(BaseCommand):
         referenced = set(
             DocumentAttachment.objects.exclude(file="").values_list("file", flat=True).iterator()
         )
-        stored = set(self._pdfs("documents"))
+        stored = set(self._pdfs("documents")) | set(DocumentPDFBlob.objects.values_list("name", flat=True).iterator())
         missing = referenced - stored
         orphaned = stored - referenced
         self.stdout.write(f"PDF references: {len(referenced)}. Stored PDFs: {len(stored)}.")

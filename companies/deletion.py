@@ -8,7 +8,7 @@ ORDER = (
     ('purchase_orders', 'PurchaseOrder'), ('quotations', 'Quotation'),
     ('enquiries', 'Enquiry'), ('clients', 'Client'), ('vendors', 'Vendor'),
     ('documents', 'AuditEvent'), ('documents', 'DocumentHistory'),
-    ('documents', 'DocumentAttachment'), ('documents', 'DocumentEmailLog'),
+    ('documents', 'DocumentAttachment'), ('documents', 'DocumentPDFBlob'), ('documents', 'DocumentEmailLog'),
     ('documents', 'DocumentSequence'), ('companies', 'CompanyBranch'), ('companies', 'Membership'),
     ('companies', 'CompanyDocumentSettings'),
 )

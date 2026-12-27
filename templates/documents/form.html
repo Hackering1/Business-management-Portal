@@ -60,6 +60,7 @@
       <button class="btn btn-outline-primary" type="button" id="add-line-item"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add item</button>
       <span role="status" class="visually-hidden" data-line-announcement></span>
     </div>
+    <p class="alert alert-info" data-branch-tax-status hidden>This branch is not GST registered. Sales GST is fixed at 0%; review the revised totals before saving.</p>
     <p class="ui-help">Totals are calculated on save. When GST applies, choose the place of supply. Branch sales use the issuing branch state; branch purchases use the supplier GSTIN state. Unregistered branches cannot charge GST on sales.</p>
   </section>
   {% if form.terms or form.notes %}

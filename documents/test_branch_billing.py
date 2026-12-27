@@ -44,6 +44,13 @@ class BranchBillingTests(TestCase):
     def model(self, kind):
         return apps.get_model({"quotation":"quotations.Quotation","invoice":"invoices.Invoice","purchase_order":"purchase_orders.PurchaseOrder"}[kind])
 
+    def test_new_document_forms_advertise_sales_registration_status(self):
+        for kind in KINDS:
+            response = self.http.get(reverse(f"{kind}_create"))
+            self.assertContains(response, 'data-billing-status="UNREGISTERED"')
+            self.assertContains(response, 'data-billing-status="REGISTERED"')
+            self.assertContains(response, 'data-branch-sales="false"' if kind == "purchase_order" else 'data-branch-sales="true"')
+
     def test_all_three_documents_require_a_branch_and_show_saved_identity(self):
         for kind in KINDS:
             with self.subTest(kind=kind):

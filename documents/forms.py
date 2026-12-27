@@ -207,7 +207,17 @@ class FinancialDocumentFormMixin:
             else:
                 from django.db.models import Q
                 field.queryset = CompanyBranch.objects.filter(company=company).filter(Q(is_active=True) | Q(pk=self.instance.branch_id))
-                field.widget.attrs["class"] = "form-select"
+                class BillingBranchSelect(forms.Select):
+                    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+                        option = super().create_option(name, value, label, selected, index, subindex, attrs)
+                        branch = getattr(value, "instance", None)
+                        if branch is not None:
+                            option["attrs"]["data-billing-status"] = branch.billing_status
+                        return option
+                field.widget = BillingBranchSelect(
+                    attrs={"class": "form-select", "data-branch-sales": "true" if self.instance._meta.app_label in ("invoices", "quotations") else "false"},
+                    choices=field.choices,
+                )
                 field.empty_label = "Select billing branch"
                 field.help_text = "Determines the billing address and GST registration. Pending branches support drafts only."
                 field.required = branches.exists() or bool(self.instance.branch_id)

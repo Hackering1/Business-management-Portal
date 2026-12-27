@@ -301,6 +301,7 @@ def record_history(
     return history
 
 
+@transaction.atomic
 def store_document_pdf(
     document,
     actor,
@@ -336,19 +337,9 @@ def store_document_pdf(
         save=False
     )
 
-    try:
-        attachment.save()
-
-    except Exception:
-
-        try:
-            attachment.file.delete(save=False)
-
-        except OSError:
-            pass
-
-        raise
-
+    # Blob and attachment are both committed or rolled back by the same
+    # transaction; a failed document issue must not leave an orphan PDF.
+    attachment.save()
     return attachment
 
 

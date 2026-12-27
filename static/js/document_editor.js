@@ -39,6 +39,20 @@
   const total = form.querySelector("#id_items-TOTAL_FORMS");
   const announcement = form.querySelector("[data-line-announcement]");
 
+  const branch = form.querySelector('[data-branch-sales="true"]');
+  const branchStatus = form.querySelector("[data-branch-tax-status]");
+  const nonGstBranch = () => branch?.selectedOptions[0]?.dataset.billingStatus === "UNREGISTERED";
+  const syncBranchTax = () => {
+    const nonGst = nonGstBranch();
+    if (branchStatus) branchStatus.hidden = !nonGst;
+    for (const rate of container.querySelectorAll('[name$="-gst_rate"]')) {
+      if (nonGst) rate.value = "0";
+      rate.readOnly = nonGst;
+    }
+  };
+  branch?.addEventListener("change", syncBranchTax);
+  syncBranchTax();
+
   form.addEventListener("change", (event) => {
     if (!event.target.matches("[data-inventory-product]")) return;
     const option = event.target.selectedOptions[0];
@@ -46,7 +60,7 @@
     const row=event.target.closest("[data-line-item]");
     for (const [field,value] of Object.entries({description:option.dataset.description,hsn_sac:option.dataset.hsn,unit:option.dataset.unit,gst_rate:option.dataset.gst,unit_price:option.dataset.price})) {
       const input=row.querySelector(`[name$="-${field}"]`);
-      if(input && value !== undefined && value !== "") {input.value=value;input.dispatchEvent(new Event("input",{bubbles:true}));}
+      if(input && value !== undefined && value !== "") {input.value=field === "gst_rate" && nonGstBranch() ? "0" : value;input.dispatchEvent(new Event("input",{bubbles:true}));}
     }
   });
   add.addEventListener("click", () => {
@@ -67,6 +81,7 @@
     }
 
     container.append(fragment);
+    syncBranchTax();
     total.value = String(index + 1);
     announcement.textContent = "Added item " + (index + 1);
     item.querySelector(".line-fields input:not([type=hidden])")?.focus();
