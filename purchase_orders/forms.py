@@ -9,7 +9,7 @@ from .models import PurchaseOrder, PurchaseOrderItem
 class PurchaseOrderForm(FinancialDocumentFormMixin, forms.ModelForm):
     class Meta(FinancialDocumentFormMixin.Meta):
         model = PurchaseOrder
-        fields = ["vendor", "document_date", "expected_delivery_date", "place_of_supply_state_code", "delivery_address", "terms", "notes"]
+        fields = ["branch", "vendor", "document_date", "expected_delivery_date", "place_of_supply_state_code", "delivery_address", "terms", "notes"]
         widgets = {
             **FinancialDocumentFormMixin.Meta.widgets,
             "vendor": forms.Select(attrs={"class": "form-select"}),

@@ -10,11 +10,12 @@
   <form method="get" class="filter-bar" role="search" aria-label="Find documents">
     {% include "ui/search.html" with query=query label="Search documents" placeholder="Document number or party" only %}
     {% include "ui/filter_select.html" with name="status" label="Document status" any_label="All statuses" options=statuses selected=status_filter only %}
+    {% if branch_options %}{% include "ui/filter_select.html" with name="branch" label="Billing branch" any_label="All branches" options=branch_options selected=branch_filter only %}{% endif %}
     {% if record_type == "Invoices" %}
       <label class="erp-filter-option"><input type="checkbox" name="attention" value="overdue"{% if overdue %} checked{% endif %}> Overdue balances</label>
     {% endif %}
     <button class="btn btn-outline-secondary" type="submit">Filter</button>
-    {% if query or status_filter or overdue %}<a class="btn btn-link" href="{% url request.resolver_match.url_name %}">Clear</a>{% endif %}
+    {% if query or status_filter or overdue or branch_filter %}<a class="btn btn-link" href="{% url request.resolver_match.url_name %}">Clear</a>{% endif %}
   </form>
   <div class="table-responsive" tabindex="0" role="region" aria-label="{{ record_type }} results">
     <table class="table align-middle ui-register ui-stack-table" role="table">
@@ -22,14 +23,14 @@
       <tbody role="rowgroup">
       {% for item in page_obj %}
         <tr role="row">
-          <td role="cell" class="ui-row-title"><a class="record-link" href="{% url detail_url item.pk %}">{{ item.document_number }}</a></td>
+          <td role="cell" class="ui-row-title"><a class="record-link" href="{% url detail_url item.pk %}">{{ item.document_number }}</a>{% if item.branch_id %}<div class="text-secondary">{{ item.branch_snapshot.branch_name }}</div>{% endif %}</td>
           <td role="cell" data-label="{{ party_label }}">{% if party_field == "client" %}{{ item.client.name }}{% else %}{{ item.vendor.name }}{% endif %}</td>
           <td role="cell" data-label="Date">{{ item.document_date|date:"d M Y" }}</td><td role="cell" class="ui-money" data-label="Total">₹ {{ item.grand_total|floatformat:"2g" }}</td>
           <td role="cell" data-label="Status">{% include "ui/status.html" with status=item.status label=item.get_status_display only %}</td>
           {% if record_type == "Invoices" %}<td role="cell" data-label="Payment">{{ item.payment_status }}</td><td role="cell" class="ui-money" data-label="Outstanding">₹ {{ item.outstanding_amount|floatformat:"2g" }}</td>{% endif %}
           <td role="cell"><div class="ui-list-actions"><a class="btn btn-sm btn-outline-secondary" href="{% url detail_url item.pk %}" aria-label="Open {{ item.document_number }}">Open</a></div></td>
         </tr>
-      {% empty %}<tr role="row"><td role="cell" class="row-empty" colspan="{% if record_type == 'Invoices' %}8{% else %}6{% endif %}">{% if query or status_filter or overdue %}{% include "ui/empty.html" with title="No matching documents" description="Try another search or status." icon="search" only %}{% else %}<div class="ui-empty">
+      {% empty %}<tr role="row"><td role="cell" class="row-empty" colspan="{% if record_type == 'Invoices' %}8{% else %}6{% endif %}">{% if query or status_filter or overdue or branch_filter %}{% include "ui/empty.html" with title="No matching documents" description="Try another search or status." icon="search" only %}{% else %}<div class="ui-empty">
         <span class="ui-empty-icon" aria-hidden="true"><i class="bi bi-file-earmark-text"></i></span>
         <strong>No {{ record_type|lower }} yet</strong>
         <p>{% if party_field == "client" %}Choose a client and add line items to save your first draft.{% else %}Choose a vendor and add line items to save your first draft.{% endif %}</p>

@@ -28,6 +28,8 @@ class DocumentSequence(models.Model):
 
 class FinancialDocument(CompanyOwnedModel):
     """Shared immutable-on-issue financial and audit fields for business documents."""
+    branch = models.ForeignKey("companies.CompanyBranch", on_delete=models.PROTECT, null=True, blank=True, related_name="%(app_label)s_%(class)s_documents")
+    branch_snapshot = models.JSONField(default=dict, blank=True, editable=False)
     document_number = models.CharField(max_length=40)
     document_date = models.DateField()
     place_of_supply_state_code = models.CharField(
@@ -47,6 +49,24 @@ class FinancialDocument(CompanyOwnedModel):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="%(app_label)s_%(class)s_created")
     updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="%(app_label)s_%(class)s_updated")
     finalized_at = models.DateTimeField(null=True, blank=True)
+
+    @property
+    def billing_identity(self):
+        if self.branch_id:
+            # Fail closed: never substitute the company GSTIN/address for a branch.
+            return self.branch_snapshot
+        return {"name": self.company.legal_name or self.company.name,
+                "address": self.company.address, "phone": self.company.phone,
+                "email": self.company.email, "gstin": self.company.gstin,
+                "state_code": self.company.state_code}
+
+    @property
+    def branch_without_gst(self):
+        return bool(self.branch_id and self.branch_snapshot.get("billing_status") == "UNREGISTERED" and not self.tax_total)
+
+    @property
+    def branch_billing_pending(self):
+        return bool(self.branch_id and self.branch_snapshot.get("billing_status") not in ("REGISTERED", "UNREGISTERED"))
 
     class Meta:
         abstract = True

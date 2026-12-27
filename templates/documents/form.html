@@ -60,7 +60,7 @@
       <button class="btn btn-outline-primary" type="button" id="add-line-item"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add item</button>
       <span role="status" class="visually-hidden" data-line-announcement></span>
     </div>
-    <p class="ui-help">Totals are calculated on save. When GST applies, set the place of supply and your company state. Matching states use CGST and SGST. Different states use IGST.</p>
+    <p class="ui-help">Totals are calculated on save. When GST applies, choose the place of supply. Branch sales use the issuing branch state; branch purchases use the supplier GSTIN state. Unregistered branches cannot charge GST on sales.</p>
   </section>
   {% if form.terms or form.notes %}
   <section class="panel-card editor-section" aria-labelledby="terms-heading">

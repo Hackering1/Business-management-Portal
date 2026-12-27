@@ -39,6 +39,16 @@ def document_list(request, model, app_name, title, party_field, party_label):
         queryset = queryset.filter(Q(document_number__icontains=query) | Q(**{f"{party_field}__name__icontains": query}))
     if status in model.Status.values:
         queryset = queryset.filter(status=status)
+    from companies.models import CompanyBranch
+    branches = CompanyBranch.objects.filter(company=request.active_company)
+    branch_options = [(str(b.pk), str(b)) for b in branches]
+    branch_filter = request.GET.get("branch", "")
+    if branch_filter == "legacy":
+        queryset = queryset.filter(branch__isnull=True)
+    elif branch_filter in dict(branch_options):
+        queryset = queryset.filter(branch_id=int(branch_filter))
+    else:
+        branch_filter = ""
     if app_name == "invoice":
         queryset = _with_payment_total(queryset, request.active_company)
         if overdue:
@@ -49,6 +59,7 @@ def document_list(request, model, app_name, title, party_field, party_label):
     return render(request, "documents/list.html", {
         "page_obj": page, "query": query, "status_filter": status,
         "statuses": model.Status.choices, "record_type": title,
+        "branch_options": branch_options + ([("legacy", "Company-level (legacy)")] if branch_options else []), "branch_filter": branch_filter,
         "create_url": f"{app_name}_create", "detail_url": f"{app_name}_detail",
         "party_field": party_field, "party_label": party_label, "overdue": overdue,
         "can_manage": request.active_membership.role in {Membership.Role.ADMIN, Membership.Role.MANAGER},
@@ -148,6 +159,8 @@ def document_form(request, model, form_class, formset_class, app_name, title, do
                     obj.document_number = next_document_number(request.active_company, document_type, obj.document_date)
                 else:
                     obj.updated_by = request.user
+                from .branches import update_branch_snapshot
+                update_branch_snapshot(obj, creating=creating)
                 obj.save()
                 formset.instance = obj
                 # A product chosen while Inventory was enabled must not become a new link after deactivation.

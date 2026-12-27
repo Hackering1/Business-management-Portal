@@ -9,7 +9,7 @@ ORDER = (
     ('enquiries', 'Enquiry'), ('clients', 'Client'), ('vendors', 'Vendor'),
     ('documents', 'AuditEvent'), ('documents', 'DocumentHistory'),
     ('documents', 'DocumentAttachment'), ('documents', 'DocumentEmailLog'),
-    ('documents', 'DocumentSequence'), ('companies', 'Membership'),
+    ('documents', 'DocumentSequence'), ('companies', 'CompanyBranch'), ('companies', 'Membership'),
     ('companies', 'CompanyDocumentSettings'),
 )
 

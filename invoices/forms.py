@@ -9,7 +9,7 @@ from .models import Invoice, InvoiceItem
 class InvoiceForm(FinancialDocumentFormMixin, forms.ModelForm):
     class Meta(FinancialDocumentFormMixin.Meta):
         model = Invoice
-        fields = ["client", "document_date", "due_date", "place_of_supply_state_code", "terms", "notes"]
+        fields = ["branch", "client", "document_date", "due_date", "place_of_supply_state_code", "terms", "notes"]
         widgets = {
             **FinancialDocumentFormMixin.Meta.widgets,
             "client": forms.Select(attrs={"class": "form-select"}),

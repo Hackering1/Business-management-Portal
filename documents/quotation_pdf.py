@@ -15,6 +15,12 @@ from .pdf_template import HEADER_BG, ROW_RULE, RULE, _fonts, _qty, _pct, amount_
 
 def build_quotation_pdf(document):
     company = document.company
+    has_branch = bool(getattr(document, "branch_id", None))
+    billing = document.billing_identity if has_branch else {
+        "name": company.legal_name or company.name, "address": company.address,
+        "email": company.email, "phone": company.phone, "gstin": company.gstin,
+    }
+    no_gst = has_branch and billing.get("billing_status") == "UNREGISTERED" and not document.tax_total
     prefs = getattr(company, 'document_settings', None)
     regular, bold, rupee = _fonts()
     normal = ParagraphStyle('quote', fontName=regular, fontSize=9.5, leading=13)
@@ -50,9 +56,9 @@ def build_quotation_pdf(document):
     buffer = BytesIO()
     margin = 18 * mm
     width = A4[0] - 2 * margin - 12
-    legal = company.legal_name or company.name
-    footer_text = ' | '.join(v for v in [company.address, ('CIN: ' + getattr(prefs, 'quotation_cin', '')) if getattr(prefs, 'quotation_cin', '') else ''] if v)
-    footer = lines([footer_text, getattr(prefs, 'footer_text', '')], ParagraphStyle('quote-footer', parent=small, alignment=TA_CENTER))
+    legal = billing["name"]
+    footer_text = ' | '.join(v for v in [billing["address"], ('CIN: ' + getattr(prefs, 'quotation_cin', '')) if getattr(prefs, 'quotation_cin', '') else ''] if v)
+    footer = lines([footer_text, getattr(prefs, 'footer_text', '') if not has_branch else ''], ParagraphStyle('quote-footer', parent=small, alignment=TA_CENTER))
     _, fh = footer.wrap(width, 1000)
     doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=margin, rightMargin=margin, topMargin=8*mm, bottomMargin=max(18*mm, fh+42))
     watermark = prepared_image(getattr(prefs, 'quotation_watermark', None))
@@ -68,7 +74,7 @@ def build_quotation_pdf(document):
         footer.drawOn(canvas, margin+6, 25)
         draw_portal_stamp(canvas, doc)
     logo = image(company.logo, 42*mm, 22*mm) if getattr(prefs, 'show_logo', True) else ''
-    header = Table([[logo or p(legal, strong), lines([company.phone, company.email, getattr(prefs, 'quotation_website', '')], right)]], colWidths=[width*.45,width*.55])
+    header = Table([[logo or p(legal, strong), lines([billing["phone"], billing["email"], getattr(prefs, 'quotation_website', '')], right)]], colWidths=[width*.45,width*.55])
     header.setStyle(TableStyle([('VALIGN',(0,0),(-1,-1),'TOP'),('LEFTPADDING',(0,0),(-1,-1),0),('RIGHTPADDING',(0,0),(-1,-1),0)]))
     story = [header, Spacer(1, 3*mm), p('COMMERCIAL QUOTATION', center), Spacer(1, 2*mm)]
     status = getattr(document,'status','')
@@ -102,12 +108,12 @@ def build_quotation_pdf(document):
         story.append(p(f"Reference: Enquiry No. {enquiry.enquiry_number}", strong))
     story.append(p('Price schedule', heading))
     rows = [[p('No.', strong), p('Item / service description', strong), p('Qty', numeric),
-             p('Unit', strong), p(f'Rate ({rupee})', numeric), p(f'Amount ({rupee})\nexcl. GST', numeric)]]
+             p('Unit', strong), p(f'Rate ({rupee})', numeric), p(f'Amount ({rupee})' if no_gst else f'Amount ({rupee})\nexcl. GST', numeric)]]
     for i,item in enumerate(items,1):
         details=[item.description]
         if getattr(prefs,'show_hsn_sac',True) and item.hsn_sac: details.append('HSN/SAC: '+item.hsn_sac)
         if getattr(item,'discount_percent',0): details.append('Discount: '+_pct(item.discount_percent))
-        if getattr(prefs,'show_gst_breakdown',True): details.append('GST: '+_pct(item.gst_rate))
+        if not no_gst and getattr(prefs,'show_gst_breakdown',True): details.append('GST: '+_pct(item.gst_rate))
         rows.append([p(i),lines(details),p(_qty(item.quantity),right),p(getattr(item,'unit','')),p(money(item.unit_price),right),p(money(getattr(item,'taxable_amount',item.quantity * item.unit_price)),right)])
     widths=[width*f for f in (.07,.43,.085,.085,.15,.18)]
     table=Table(rows,colWidths=widths,repeatRows=1)
@@ -119,7 +125,7 @@ def build_quotation_pdf(document):
     story.append(table)
     totals=[('Total Basic Value',document.subtotal)]
     if document.discount_total: totals.append(('Discount',-document.discount_total))
-    totals.append(('Taxable Value',getattr(document,'taxable_total',document.subtotal)))
+    if not no_gst: totals.append(('Taxable Value',getattr(document,'taxable_total',document.subtotal)))
     rates = {Decimal(item.gst_rate) for item in items}
     rate = next(iter(rates)) if len(rates) == 1 else None
     if getattr(prefs, 'show_gst_breakdown', True):
@@ -149,17 +155,22 @@ def build_quotation_pdf(document):
     if document.notes:
         story += [p('Notes', heading), p(document.notes)]
     def preference_line(label, name):
+        if has_branch and name.startswith('bank_'):
+            return ''
+        if has_branch and name == 'quotation_place':
+            return 'Place: ' + document.branch_snapshot['branch_name']
         value = getattr(prefs, name, '')
         return f'{label}: {value}' if value else ''
 
     company_details = [
         p('Company details', strong), p(legal, strong),
-        lines([company.address, preference_line('Bank', 'bank_name'),
+        *([p(billing['branch_name'] + ' (' + billing['branch_code'] + ')', strong)] if has_branch else []),
+        lines([billing["address"], preference_line('Bank', 'bank_name'),
                preference_line('Account name', 'bank_account_name'), preference_line('A/c', 'bank_account_number'),
                preference_line('IFSC', 'bank_ifsc'),
-               'PAN: ' + pan_from_gstin(company.gstin) if pan_from_gstin(company.gstin) else '',
-               'GSTIN: ' + company.gstin if company.gstin else '',
-               'Email: ' + company.email if company.email else '', preference_line('CIN', 'quotation_cin')]),
+               'PAN: ' + pan_from_gstin(billing["gstin"]) if pan_from_gstin(billing["gstin"]) else '',
+               'GSTIN: ' + billing["gstin"] if billing["gstin"] else '',
+               'Email: ' + billing["email"] if billing["email"] else '', preference_line('CIN', 'quotation_cin')]),
     ]
     sign = [p('For ' + legal, strong)]
     if status in ('ISSUED', 'ACCEPTED'):
