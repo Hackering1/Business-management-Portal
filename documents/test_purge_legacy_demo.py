@@ -45,8 +45,9 @@ class PurgeLegacyDemoTests(TestCase):
         specs = specs or [f"invoice:{self.invoice.pk}:INV-1:ISSUED",
             f"quotation:{self.quote.pk}:QT-1:ISSUED", f"po:{self.po.pk}:PO-1:DRAFT"]
         with TemporaryDirectory() as root, override_settings(MEDIA_ROOT=root):
-            call_command("purge_legacy_demo_documents", company_id=self.co.pk,
-                company_name=kwargs.pop("company_name", self.co.name), document=specs,
+            cli = [argument for spec in specs for argument in ("--document", spec)]
+            call_command("purge_legacy_demo_documents", *cli, company_id=self.co.pk,
+                company_name=kwargs.pop("company_name", self.co.name),
                 apply=do_apply, confirm_test_data=confirm, stdout=out, **kwargs)
         return out.getvalue()
 
