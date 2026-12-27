@@ -6,15 +6,17 @@ import io
 from django.contrib import messages
 from django.core import signing
 from django.core.exceptions import ValidationError
+from django.core.validators import ProhibitNullCharactersValidator, validate_ipv46_address
 from django.db import IntegrityError
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods
 
 from .constants import ProductType
-from .forms import ProductForm
+from accounts.network import client_ip
+from documents.models import AuditEvent
 from .models import Product, ProductCategory, UnitOfMeasure
 from .permissions import MANAGERS, inventory_required
-from .services import catalogue_write, save_catalogue
+from .services import catalogue_write
 
 HEADER = ("name", "sku", "category_code", "unit_code", "product_type")
 MAX_ROWS = 250
@@ -58,9 +60,10 @@ def _preview(raw, company):
         "name", "sku", "product_code", "category_id", "base_unit_id", "product_type", "is_active"
     ))
     by_sku = {item.sku.upper(): item for item in existing}
+    by_code = {item.product_code.upper() for item in existing if item.product_code}
     by_name = {(item.category_id, item.name.strip().casefold()) for item in existing}
     seen_skus, seen_names = set(), set()
-    results, forms = [], []
+    results, products = [], []
     for line, (name, sku, category_code, unit_code, product_type) in rows:
         sku, category_code, unit_code, product_type = (v.upper() for v in (sku, category_code, unit_code, product_type))
         row = dict(line=line, name=name, sku=sku, category=category_code, unit=unit_code, product_type=product_type)
@@ -91,19 +94,56 @@ def _preview(raw, company):
                 results.append(dict(row, status="Skip", detail="Exact existing product; no changes."))
                 continue
             errors.append("This SKU is already in use. Existing products are never overwritten.")
+        if not errors and sku in by_code:
+            errors.append("Another product already uses this value as its product code.")
         if not errors and name_key in by_name:
             errors.append("A product with this name and category already exists. Review it before importing.")
         if not errors:
-            form = ProductForm(data={
-                "name": name, "sku": sku, "category": category.pk, "base_unit": unit.pk,
-                "product_type": product_type, "gst_rate": "0",
-            }, company=company)
-            if form.is_valid():
-                forms.append(form)
-            else:
-                errors.extend(str(error) for field_errors in form.errors.values() for error in field_errors)
+            # Only three user-entered scalar fields remain after parsing. Validate
+            # their actual model fields, including lengths, choices and SKU
+            # validators. Tenant/active FK checks and identity conflicts are
+            # checked against the preloaded catalogue above, not per-row SQL.
+            # Other fields use safe model defaults; database constraints remain
+            # authoritative in the atomic write below.
+            product = Product(company=company, category=category, base_unit=unit,
+                              name=name, sku=sku, product_type=product_type)
+            try:
+                ProhibitNullCharactersValidator()(name)
+            except ValidationError as exc:
+                errors.extend(exc.messages)
+            for field in ("name", "sku", "product_type"):
+                try:
+                    setattr(product, field, Product._meta.get_field(field).clean(getattr(product, field), product))
+                except ValidationError as exc:
+                    errors.extend(exc.messages)
+            if not errors:
+                products.append(product)
         results.append(dict(row, status="Error" if errors else "Create", detail=" ".join(errors)))
-    return results, forms
+    return results, products
+
+
+def _save_products(request, company, products):
+    """Create products and one audit event each in the existing catalogue lock.
+
+    The allowed fields are validated in _preview and the entire batch is
+    revalidated under the tenant write lock. Postgres enforces remaining
+    unique, referential and check constraints. Never update existing rows.
+    """
+    if not products:
+        return
+    Product.objects.bulk_create(products, batch_size=MAX_ROWS)
+    candidate = client_ip(request)
+    try:
+        validate_ipv46_address(candidate)
+        ip_address = candidate
+    except ValidationError:
+        ip_address = None
+    AuditEvent.objects.bulk_create([
+        AuditEvent(company=company, actor=request.user, event="INVENTORY_CREATE",
+                   object_type=product._meta.label, object_id=str(product.pk),
+                   description=f"Product {product.pk} saved.", ip_address=ip_address)
+        for product in products
+    ], batch_size=MAX_ROWS)
 
 
 def _proof(request, raw):
@@ -130,17 +170,16 @@ def bulk_product_import(request):
                 if proof != _proof(request, raw):
                     raise ValidationError("The catalogue or workspace changed. Preview the current data again.")
                 with catalogue_write(request) as company:
-                    rows, forms = _preview(raw, company)
+                    rows, products = _preview(raw, company)
                     if any(row["status"] == "Error" for row in rows):
                         errors.append("Nothing saved. Resolve the row errors and preview again.")
                     else:
-                        for form in forms:
-                            save_catalogue(request, form)
+                        _save_products(request, company, products)
                 if not errors:
-                    messages.success(request, f"Product import complete: {len(forms)} created, {len(rows) - len(forms)} skipped. Existing products and stock were unchanged.")
+                    messages.success(request, f"Product import complete: {len(products)} created, {len(rows) - len(products)} skipped. Existing products and stock were unchanged.")
                     return redirect("inventory_product_list")
             elif action == "preview":
-                rows, forms = _preview(raw, request.active_company)
+                rows, products = _preview(raw, request.active_company)
                 if not any(row["status"] == "Error" for row in rows):
                     token = signing.dumps(_proof(request, raw), salt=SALT)
                 else:
