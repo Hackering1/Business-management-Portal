@@ -321,25 +321,29 @@ class OperationsTests(CatalogueCase):
     def test_stock_transaction_form_queries_are_bounded_with_large_history(self):
         from django.db import connection
         from django.test.utils import CaptureQueriesContext
-        from django.utils import timezone
 
         # Realistic handover history: many posted lines, including two
         # warehouses, all available to the admin in the source selector.
-        history = StockDocument.objects.create(
-            company=self.company, reference="HISTORY-LARGE", kind="OPENING",
-            status="POSTED", created_by=self.admin, approved_by=self.admin,
-            posted_by=self.admin, posted_at=timezone.now(),
-        )
-        def history_line(index):
-            return StockLine(company=self.company, document=history,
-                product=self.product, location=self.loc if index % 2 else self.dest,
-                quantity=Decimal(index + 1))
-        StockLine.objects.bulk_create([history_line(0)])
+        def add_history(reference, start, end):
+            history = StockDocument.objects.create(
+                company=self.company, reference=reference, kind="OPENING",
+                created_by=self.admin, reason="Regression test",
+            )
+            StockLine.objects.bulk_create([
+                StockLine(company=self.company, document=history,
+                    product=self.product, location=self.loc if index % 2 else self.dest,
+                    quantity=Decimal(index + 1))
+                for index in range(start, end)
+            ])
+            transition_document(self.request, history.pk, "approve")
+            transition_document(self.request, history.pk, "post")
+
+        add_history("HISTORY-SMALL", 0, 1)
         url = reverse("inventory_stock_document_add")
         with CaptureQueriesContext(connection) as baseline:
             small = self.client.get(url, {"kind": "OPENING"})
         self.assertEqual(small.status_code, 200)
-        StockLine.objects.bulk_create([history_line(i) for i in range(1, 360)])
+        add_history("HISTORY-LARGE", 1, 360)
         with CaptureQueriesContext(connection) as expanded:
             large = self.client.get(url, {"kind": "OPENING"})
         self.assertEqual(large.status_code, 200)
