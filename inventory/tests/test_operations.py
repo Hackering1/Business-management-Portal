@@ -279,3 +279,41 @@ class OperationsTests(CatalogueCase):
         transition_document(self.request,d.pk,'approve');transition_document(self.request,d.pk,'post')
         self.assertEqual(StockBalance.objects.get(product=finished,location=self.loc).quantity,1)
         self.assertEqual(StockBalance.objects.get(product=self.product,location=wip).quantity,2)
+
+    def test_billing_branch_warehouse_receipts_and_sales_remain_separate(self):
+        from django.utils import timezone
+        from companies.models import CompanyBranch
+        from clients.models import Client
+        from vendors.models import Vendor
+        from invoices.models import Invoice, InvoiceItem
+        from purchase_orders.models import PurchaseOrder, PurchaseOrderItem
+
+        customer = Client.objects.create(company=self.company, name="Branch customer")
+        vendor = Vendor.objects.create(company=self.company, name="Branch supplier")
+        branches = [
+            CompanyBranch.objects.create(company=self.company, name="AP", code="AP", state_code="37",
+                address="AP address", billing_status="UNREGISTERED", warehouse=self.wh),
+            CompanyBranch.objects.create(company=self.company, name="KA", code="KA", state_code="29",
+                address="KA address", billing_status="UNREGISTERED", warehouse=self.other_wh),
+        ]
+        for idx, (branch, loc, wrong_loc) in enumerate(zip(branches, (self.loc, self.dest), (self.dest, self.loc))):
+            po = PurchaseOrder.objects.create(company=self.company, vendor=vendor, branch=branch,
+                document_number=f"BR-PO-{idx}", document_date=timezone.localdate(), status="ISSUED", created_by=self.admin)
+            po_item = PurchaseOrderItem.objects.create(purchase_order=po, product=self.product,
+                description="Part", quantity=5, unit=self.unit.code, unit_price=10)
+            invoice = Invoice.objects.create(company=self.company, client=customer, branch=branch,
+                document_number=f"BR-INV-{idx}", document_date=timezone.localdate(), status="ISSUED", created_by=self.admin)
+            inv_item = InvoiceItem.objects.create(invoice=invoice, product=self.product,
+                description="Part", quantity=2, unit=self.unit.code, unit_price=20)
+            for kind, item in (("GRN", {"po_item": po_item}), ("RESERVE", {"invoice_item": inv_item})):
+                d, _ = self.draft(f"WRONG-{kind}-{idx}", kind, "1", location=wrong_loc, **item)
+                with self.assertRaisesMessage(ValidationError, "warehouse linked"):
+                    transition_document(self.request, d.pk, "post")
+                d.refresh_from_db()
+                self.assertEqual(d.status, "APPROVED")
+            self.post(f"RECEIVE-{idx}", "GRN", "5", location=loc, po_item=po_item)
+            _, reserve = self.post(f"RESERVE-{idx}", "RESERVE", "2", location=loc, invoice_item=inv_item)
+            self.post(f"DISPATCH-{idx}", "DISPATCH", "2", location=loc, invoice_item=inv_item, source=reserve)
+            self.assertEqual(StockBalance.objects.get(location=loc).quantity, Decimal("3"))
+        self.assertEqual(StockBalance.objects.get(location=self.loc).quantity, Decimal("3"))
+        self.assertEqual(StockBalance.objects.get(location=self.dest).quantity, Decimal("3"))

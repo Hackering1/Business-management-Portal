@@ -8,7 +8,7 @@ from django.db import transaction
 from django.db.models import F, Q, Sum
 from django.utils import timezone
 from django.shortcuts import get_object_or_404
-from companies.models import Membership
+from companies.models import CompanyBranch, Membership
 from invoices.models import Invoice
 from purchase_orders.models import PurchaseOrder
 from .models import (InventorySettings, Product, ProductUnit, Warehouse, WarehouseLocation, WarehouseAccess, ProductBatch,
@@ -130,15 +130,30 @@ def validate_line(request, line, kind):
     if kind in {'TRANSFER_SEND','TRANSFER_RECEIVE','TRANSFER_RETURN','SUPPLIER_RETURN','SALES_RETURN'} and line.source_id and kind!='SALES_RETURN' and line.condition!=line.source.condition and not (kind=='SUPPLIER_RETURN' and line.condition=='DAMAGED'): fail('Stock condition must match the source transaction.')
     if kind not in {'OPENING','ADJUST_IN','GRN','OUTPUT'} and line.unit_cost: fail('Costs are derived from posted stock or the source transaction for this operation.')
 
+def validate_billing_warehouse(document, line, kind):
+    # New stock receipts/reservations belong to the warehouse explicitly linked
+    # to the billing branch. Legacy documents and branches without a link retain
+    # their existing workflow. Follow-ups of existing postings use their source.
+    if not document.branch_id or kind not in {'GRN', 'RESERVE'}:
+        return
+    branch = CompanyBranch.objects.filter(company_id=line.company_id, pk=document.branch_id).first()
+    if branch is None:
+        fail('Billing branch belongs to another company.')
+    if branch.warehouse_id and branch.warehouse_id != line.location.warehouse_id:
+        fail('Select the warehouse linked to the document billing branch.')
+
+
 def lock_financial(line, kind):
     # Serialize posting against existing cancellation actions; cancellation takes the same document lock.
     if line.po_item_id:
         po=PurchaseOrder.objects.select_for_update().get(pk=line.po_item.purchase_order_id,company=line.company)
         if po.status not in ('ISSUED','ACKNOWLEDGED'): fail('Purchase order must be issued or acknowledged.')
+        validate_billing_warehouse(po, line, kind)
         if line.po_item.unit != line.product.base_unit.code: fail('Financial item unit must match the product base unit.')
     if line.invoice_item_id:
         inv=Invoice.objects.select_for_update().get(pk=line.invoice_item.invoice_id,company=line.company)
         if inv.status!='ISSUED': fail('Invoice must be issued.')
+        validate_billing_warehouse(inv, line, kind)
         if line.invoice_item.unit != line.product.base_unit.code: fail('Financial item unit must match the product base unit.')
 
 def bucket(line, location=None, condition=None):

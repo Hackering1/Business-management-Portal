@@ -133,3 +133,31 @@ class BranchBillingTests(TestCase):
         self.assertEqual(self.http.post(reverse("document_duplicate", args=["invoice", invoice.pk])).status_code, 302)
         self.assertEqual(self.model("invoice").objects.count(), 2)
         self.assertEqual(self.model("invoice").objects.exclude(pk=invoice.pk).get().branch_id, self.ap.pk)
+
+    def test_both_unregistered_branches_issue_all_document_types_with_durable_pdfs(self):
+        from django.contrib.contenttypes.models import ContentType
+        from documents.models import DocumentAttachment, DocumentPDFBlob
+        self.ka.billing_status = "UNREGISTERED"
+        self.ka.gstin = ""
+        self.ka.save(update_fields=["billing_status", "gstin"])
+        for kind in KINDS:
+            for branch, other_branch in ((self.ap, self.ka), (self.ka, self.ap)):
+                with self.subTest(kind=kind, branch=branch.code):
+                    if kind != "purchase_order":
+                        self.assertEqual(self.post_document(kind, branch, gst="18").status_code, 200)
+                    self.assertEqual(self.post_document(kind, branch).status_code, 302)
+                    doc = self.model(kind).objects.get(branch=branch)
+                    self.assertEqual(doc.tax_total, 0)
+                    self.assertEqual(doc.billing_identity["address"], branch.address)
+                    self.assertEqual(self.http.post(reverse("document_finalize", args=[kind, doc.pk])).status_code, 302)
+                    doc.refresh_from_db()
+                    self.assertEqual(doc.status, "ISSUED")
+                    attachment = DocumentAttachment.objects.get(company=self.co,
+                        content_type=ContentType.objects.get_for_model(self.model(kind)), object_id=doc.pk)
+                    blob = DocumentPDFBlob.objects.get(company=self.co, name=attachment.file.name)
+                    result = self.http.get(reverse("document_inline_pdf", args=[kind, doc.pk]))
+                    self.assertEqual(result.status_code, 200)
+                    self.assertEqual(b"".join(result.streaming_content), bytes(blob.content))
+                    self.assertTrue(bytes(blob.content).startswith(b"%PDF"))
+                    self.assertContains(self.http.get(reverse(f"{kind}_list"), {"branch": branch.pk}), doc.document_number)
+                    self.assertNotContains(self.http.get(reverse(f"{kind}_list"), {"branch": other_branch.pk}), doc.document_number)
