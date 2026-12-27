@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Import products{% endblock %}
+{% block content %}
+<div class="page-heading">
+  {% include "ui/page_title.html" with title="Import products" description="Preview and add catalogue records to this workspace. Existing products, prices and stock are not changed." only %}
+  <a class="btn btn-outline-secondary heading-action" href="{% url 'inventory_product_list' %}">Back to products</a>
+</div>
+<section class="panel-card mb-3">
+  {% if errors %}<div class="alert alert-danger" role="alert">{% for error in errors %}<p class="mb-1">{{ error }}</p>{% endfor %}</div>{% endif %}
+  <form method="post">
+    {% csrf_token %}
+    <label for="id_catalogue" class="form-label">Paste product data (CSV or tab-separated)</label>
+    <p class="text-muted">Include the five column headings exactly as shown and up to {{ max_rows }} product rows. Use active category and unit codes. Price and stock fields are not imported.</p>
+    <pre class="p-2 border rounded text-break" style="white-space:pre-wrap">name,sku,category_code,unit_code,product_type
+Example product,EXAMPLE-001,CATEGORY,UNIT,SPARE</pre>
+    <textarea class="form-control font-monospace" name="catalogue" id="id_catalogue" rows="12" maxlength="100000" required>{{ raw }}</textarea>
+    <details class="mt-3">
+      <summary>Available category, unit and product type codes</summary>
+      <div class="row mt-2">
+        <div class="col-md-4"><h2 class="h6">Categories</h2>{% for item in categories %}<div>{{ item.code }} — {{ item.name }}</div>{% empty %}<p>No active categories. <a href="{% url 'inventory_category_list' %}">Set up categories</a>.</p>{% endfor %}</div>
+        <div class="col-md-4"><h2 class="h6">Units</h2>{% for item in units %}<div>{{ item.code }} — {{ item.name }}</div>{% empty %}<p>No active units. <a href="{% url 'inventory_unit_list' %}">Set up units</a>.</p>{% endfor %}</div>
+        <div class="col-md-4"><h2 class="h6">Product types</h2>{% for value,label in product_types %}<div>{{ value }} — {{ label }}</div>{% endfor %}</div>
+      </div>
+    </details>
+    {% if rows %}
+      <h2 class="h5 mt-4">Import preview</h2>
+      <p>{{ create_count }} to create · {{ skip_count }} existing (skip) · {{ error_count }} errors</p>
+      <div class="table-responsive" tabindex="0" role="region" aria-label="Product import preview">
+        <table class="table align-middle"><thead><tr><th>Line</th><th>Product</th><th>SKU</th><th>Category</th><th>Unit</th><th>Type</th><th>Result</th></tr></thead>
+          <tbody>{% for row in rows %}<tr><td>{{ row.line }}</td><td>{{ row.name }}</td><td>{{ row.sku }}</td><td>{{ row.category }}</td><td>{{ row.unit }}</td><td>{{ row.product_type }}</td><td><strong>{{ row.status }}</strong> {{ row.detail }}</td></tr>{% endfor %}</tbody></table>
+      </div>
+    {% endif %}
+    <div class="ui-form-actions mt-3">
+      <button name="action" value="preview" class="btn btn-outline-primary" type="submit">Preview products</button>
+      {% if token %}<input type="hidden" name="preview_token" value="{{ token }}"><button name="action" value="import" class="btn btn-primary" type="submit">Import {{ create_count }} products</button>{% endif %}
+    </div>
+  </form>
+</section>
+{% endblock %}
