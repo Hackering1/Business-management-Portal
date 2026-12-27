@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page-heading">
   {% include "ui/page_title.html" with title="Products" description="Manage product identities, classifications and commercial defaults." only %}
-  {% if can_manage %}<a class="btn btn-primary heading-action" href="{% url 'inventory_product_create' %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add product</a>{% endif %}
+  {% if can_manage %}<div class="d-flex gap-2 flex-wrap heading-action"><a class="btn btn-outline-primary" href="{% url 'inventory_product_import' %}">Import products</a><a class="btn btn-primary" href="{% url 'inventory_product_create' %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add product</a></div>{% endif %}
 </div>
 <section class="panel-card table-panel" aria-label="Product catalogue">
   <div class="panel-head"><h2>Product catalogue</h2></div>
