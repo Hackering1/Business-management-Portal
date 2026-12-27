@@ -317,3 +317,33 @@ class OperationsTests(CatalogueCase):
             self.assertEqual(StockBalance.objects.get(location=loc).quantity, Decimal("3"))
         self.assertEqual(StockBalance.objects.get(location=self.loc).quantity, Decimal("3"))
         self.assertEqual(StockBalance.objects.get(location=self.dest).quantity, Decimal("3"))
+
+    def test_stock_transaction_form_queries_are_bounded_with_large_history(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from django.utils import timezone
+
+        # Realistic handover history: many posted lines, including two
+        # warehouses, all available to the admin in the source selector.
+        history = StockDocument.objects.create(
+            company=self.company, reference="HISTORY-LARGE", kind="OPENING",
+            status="POSTED", created_by=self.admin, approved_by=self.admin,
+            posted_by=self.admin, posted_at=timezone.now(),
+        )
+        def history_line(index):
+            return StockLine(company=self.company, document=history,
+                product=self.product, location=self.loc if index % 2 else self.dest,
+                quantity=Decimal(index + 1))
+        StockLine.objects.bulk_create([history_line(0)])
+        url = reverse("inventory_stock_document_add")
+        with CaptureQueriesContext(connection) as baseline:
+            small = self.client.get(url, {"kind": "OPENING"})
+        self.assertEqual(small.status_code, 200)
+        StockLine.objects.bulk_create([history_line(i) for i in range(1, 360)])
+        with CaptureQueriesContext(connection) as expanded:
+            large = self.client.get(url, {"kind": "OPENING"})
+        self.assertEqual(large.status_code, 200)
+        self.assertContains(large, "HISTORY-LARGE")
+        self.assertContains(large, "360.000")
+        self.assertLessEqual(len(expanded), len(baseline) + 6,
+            f"Stock history grew from 1 to 360 lines, queries grew from {len(baseline)} to {len(expanded)}")
