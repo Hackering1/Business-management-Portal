@@ -1,10 +1,12 @@
 from django.urls import path
 from . import views
+from .bulk_import import bulk_product_import
 
 urlpatterns = [
     path('', views.index, name='inventory_index'),
     path('settings/', views.settings, name='inventory_settings'),
     path('products/', views.product_list, name='inventory_product_list'),
+    path('products/import/', bulk_product_import, name='inventory_product_import'),
     path('products/<int:pk>/', views.product_detail, name='inventory_product_detail'),
     path('products/<int:pk>/images/add/', views.image_add, name='inventory_product_image_add'),
     path('images/<int:pk>/', views.image_view, name='inventory_product_image_view'),
