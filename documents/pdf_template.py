@@ -135,6 +135,12 @@ def build_template_pdf(document, document_type):
     labels = LABELS.get(document_type, LABELS["invoice"])
     regular, bold, rupee = _fonts()
     company = document.company
+    has_branch = bool(getattr(document, "branch_id", None))
+    billing = document.billing_identity if has_branch else {
+        "name": company.legal_name or company.name, "address": company.address,
+        "email": company.email, "phone": company.phone, "gstin": company.gstin,
+    }
+    no_gst = has_branch and billing.get("billing_status") == "UNREGISTERED" and not document.tax_total
     try:
         prefs = company.document_settings
     except AttributeError:
@@ -175,17 +181,19 @@ def build_template_pdf(document, document_type):
     story = []
 
     # --- company block + logo
-    company_lines = [escape(line) for line in (company.address or "").splitlines() if line.strip()]
-    if company.email:
-        company_lines.append(f"Email: {escape(company.email)}")
-    if company.phone:
-        company_lines.append(f"Phone: {escape(company.phone)}")
-    if company.gstin:
-        company_lines.append(f"GSTIN: {escape(company.gstin)}")
-    company_pan = pan_from_gstin(company.gstin)
+    company_lines = [escape(line) for line in (billing["address"] or "").splitlines() if line.strip()]
+    if has_branch:
+        company_lines.insert(0, escape(document.branch_snapshot["branch_name"] + " (" + document.branch_snapshot["branch_code"] + ")"))
+    if billing["email"]:
+        company_lines.append(f"Email: {escape(billing['email'])}")
+    if billing["phone"]:
+        company_lines.append(f"Phone: {escape(billing['phone'])}")
+    if billing["gstin"]:
+        company_lines.append(f"GSTIN: {escape(billing['gstin'])}")
+    company_pan = pan_from_gstin(billing["gstin"])
     if company_pan:
         company_lines.append(f"PAN: {company_pan}")
-    left_cell = [Paragraph(escape(company.legal_name or company.name), company_name), Paragraph("<br/>".join(company_lines), normal)]
+    left_cell = [Paragraph(escape(billing["name"]), company_name), Paragraph("<br/>".join(company_lines), normal)]
     logo_cell = ""
     if (prefs.show_logo if prefs else True) and company.logo:
         try:
@@ -246,7 +254,7 @@ def build_template_pdf(document, document_type):
     tax_head = "IGST %" if document.igst_total and not intra and not document.cgst_total else "GST %"
     show_hsn = prefs.show_hsn_sac if prefs else True
     rows = [[Paragraph("Item / service description", head), Paragraph("Qty", head_right), Paragraph("Rate", head_right),
-             Paragraph(tax_head, head_right), Paragraph("Amount incl. GST", head_right)]]
+             Paragraph(tax_head, head_right), Paragraph("Amount" if no_gst else "Amount incl. GST", head_right)]]
     for item in items:
         description = escape(item.description)
         if show_hsn and item.hsn_sac:
@@ -259,6 +267,10 @@ def build_template_pdf(document, document_type):
         rows.append([Paragraph(description, normal), Paragraph(quantity, cell_right), Paragraph(money(item.unit_price), cell_right),
                      Paragraph(_pct(item.gst_rate), cell_right), Paragraph(money(item.line_total), cell_right)])
     widths = [width * fraction for fraction in (0.42, 0.10, 0.16, 0.10, 0.22)]
+    if no_gst:
+        for row in rows:
+            row.pop(3)
+        widths = [width * fraction for fraction in (0.47, 0.12, 0.19, 0.22)]
     table = Table(rows, colWidths=widths, repeatRows=1)
     table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), HEADER_BG), ("LINEABOVE", (0, 0), (-1, 0), 0.8, RULE), ("LINEBELOW", (0, 0), (-1, 0), 0.8, RULE),
@@ -302,13 +314,13 @@ def build_template_pdf(document, document_type):
                                HRFlowable(width="100%", thickness=0.4, color=RULE, spaceBefore=1 * mm, spaceAfter=3 * mm)]))
 
     # --- bank details (invoices only: it is the issuer's account for receiving payment)
-    if document_type == "invoice" and prefs:
+    if document_type == "invoice" and prefs and not has_branch:
         bank = [prefs.bank_name.upper() if prefs.bank_name else "",
-                (prefs.bank_account_name or company.legal_name or company.name).upper() if (prefs.bank_name or prefs.bank_account_number) else "",
+                (prefs.bank_account_name or billing["name"]).upper() if (prefs.bank_name or prefs.bank_account_number) else "",
                 f"ACCOUNT NO: {prefs.bank_account_number}" if prefs.bank_account_number else "",
                 f"IFSC CODE: {prefs.bank_ifsc}" if prefs.bank_ifsc else "",
                 f"BRANCH: {prefs.bank_branch}" if prefs.bank_branch else "",
-                f"GSTIN: {company.gstin}" if company.gstin and prefs.bank_account_number else ""]
+                f"GSTIN: {billing['gstin']}" if billing['gstin'] and prefs.bank_account_number else ""]
         bank = [line for line in bank if line]
         if bank:
             story.append(KeepTogether([Paragraph("Payment bank details", strong), Spacer(1, 1.5 * mm),
@@ -322,7 +334,7 @@ def build_template_pdf(document, document_type):
 
     # --- footer
     footer_lines = [f"Electronically generated {labels['noun']}.", f"Generated on {_generated_stamp()}"]
-    if prefs and prefs.footer_text and prefs.footer_text.strip() != footer_lines[0]:
+    if not has_branch and prefs and prefs.footer_text and prefs.footer_text.strip() != footer_lines[0]:
         footer_lines.append(escape(prefs.footer_text).replace("\n", "<br/>"))
     story.append(KeepTogether([HRFlowable(width="100%", thickness=0.6, color=RULE, spaceBefore=2 * mm, spaceAfter=2 * mm),
                                Paragraph("<br/>".join(footer_lines), footer)]))

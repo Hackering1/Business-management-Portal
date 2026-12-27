@@ -193,11 +193,12 @@ def recalculate_document(document, items):
 
     items = list(items)
 
+    from .branches import tax_origin
     for item in items:
 
         line = calculate_line_item(
             item,
-            document.company.state_code,
+            tax_origin(document, item),
             document.place_of_supply_state_code
         )
 

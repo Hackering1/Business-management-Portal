@@ -16,6 +16,7 @@ def convert_accepted_quotation_to_invoice(*, quotation_id, company, actor):
         raise ValidationError(f"This quotation has already been converted to invoice {existing.document_number}.")
     invoice = Invoice(
         company=company, client=quotation.client, quotation=quotation,
+        branch_id=quotation.branch_id, branch_snapshot=quotation.branch_snapshot.copy(),
         document_number=next_document_number(company, "INVOICE", timezone.localdate()),
         document_date=timezone.localdate(), place_of_supply_state_code=quotation.place_of_supply_state_code,
         terms=quotation.terms, notes=quotation.notes, created_by=actor,

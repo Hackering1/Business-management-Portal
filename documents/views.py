@@ -98,6 +98,12 @@ def _document_pdf_response(request, app_name, pk, *, as_attachment):
     document = get_object_or_404(_financial_queryset(policy, request.active_company), pk=pk)
     if request.active_membership.role == Membership.Role.STAFF and not staff_can_access(document, request.user):
         return HttpResponseForbidden("You do not have access to this document.")
+    if document.status == "DRAFT" and document.branch_id:
+        from .branches import ensure_branch_issuable
+        try:
+            ensure_branch_issuable(document)
+        except ValueError as exc:
+            return HttpResponse(str(exc), status=400)
     content_type = ContentType.objects.get_for_model(document.__class__)
     attachment = DocumentAttachment.objects.filter(
         company=request.active_company, content_type=content_type, object_id=document.pk
@@ -130,6 +136,8 @@ def document_finalize(request, app_name, pk):
         return HttpResponse("Not found", status=404)
     from .services import record_history, recalculate_document
     with cleanup_failed_pdf() as store, transaction.atomic():
+        from companies.models import Company
+        Company.objects.select_for_update(no_key=True).get(pk=request.active_company.pk)
         queryset = _financial_queryset(policy, request.active_company)
         document = get_object_or_404(queryset.select_for_update(of=("self",)), pk=pk)
         if document.status != "DRAFT":
@@ -140,6 +148,8 @@ def document_finalize(request, app_name, pk):
             messages.error(request, "Add at least one line item before finalizing this document.")
             return redirect(f"{app_name}_edit", pk=document.pk)
         try:
+            from .branches import ensure_branch_issuable
+            ensure_branch_issuable(document)
             for item in items:
                 if getattr(item,'product_id',None) and (item.product.company_id != document.company_id or item.unit != item.product.base_unit.code):
                     raise ValueError('Inventory product company or base unit mismatch; correct the draft before finalization.')
@@ -169,6 +179,8 @@ def document_duplicate(request, app_name, pk):
     model = apps.get_model(policy.model_label)
     try:
         with transaction.atomic():
+            from companies.models import Company
+            Company.objects.select_for_update(no_key=True).get(pk=request.active_company.pk)
             queryset = _financial_queryset(policy, request.active_company)
             source = get_object_or_404(queryset.select_for_update(of=("self",)), pk=pk)
             if request.active_membership.role == Membership.Role.STAFF and source.created_by_id != request.user.pk:
@@ -194,6 +206,8 @@ def document_duplicate(request, app_name, pk):
             duplicate.created_by = request.user
             duplicate.updated_by = None
             duplicate.finalized_at = None
+            from .branches import update_branch_snapshot
+            update_branch_snapshot(duplicate, creating=True)
             duplicate.save()
             relation = source._meta.get_field("items")
             item_model = relation.related_model

@@ -12,12 +12,19 @@ from redis.exceptions import RedisError
 @never_cache
 def readiness(request):
     try:
-        # The catalogue requires the expanded product-type constraint.
-        migrated = MigrationRecorder.Migration.objects.filter(
-            app='inventory', name='0006_expand_product_types',
-        ).exists()
+        # Fail readiness before any app server starts accepting branch documents on an old schema.
+        required = (
+            ("inventory", "0006_expand_product_types"),
+            ("companies", "0006_companybranch"),
+            ("invoices", "0003_document_branch"),
+            ("quotations", "0004_document_branch"),
+            ("purchase_orders", "0003_document_branch"),
+        )
+        migrated = all(MigrationRecorder.Migration.objects.filter(app=app, name=name).exists()
+                       for app, name in required)
         if migrated and settings.REDIS_URL:
             cache.get('bizsuite:readiness')
     except (DatabaseError, RedisError, OSError):
         migrated = False
     return JsonResponse({'status': 'ready'} if migrated else {'status': 'unavailable'}, status=200 if migrated else 503)
+

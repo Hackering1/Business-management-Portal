@@ -16,6 +16,7 @@
   </div>
 </div>
 
+{% if document.branch_id %}<p><strong>Billing branch:</strong> {{ document.branch_snapshot.branch_name }} ({{ document.branch_snapshot.branch_code }})</p>{% if document.branch_billing_pending and document.status == "DRAFT" %}<div class="alert alert-warning">GST registration is pending confirmation. This draft cannot be issued or exported as a PDF.</div>{% endif %}{% endif %}
 {% if document.status == "DRAFT" %}
   <aside class="erp-workflow-note" aria-label="Draft workflow">
     <span class="metric-icon" aria-hidden="true"><i class="bi bi-info-circle"></i></span>

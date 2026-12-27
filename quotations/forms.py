@@ -11,7 +11,7 @@ class QuotationForm(FinancialDocumentFormMixin, forms.ModelForm):
     class Meta(FinancialDocumentFormMixin.Meta):
         model = Quotation
         fields = [
-            "client", "enquiry", "subject", "enquiry_reference_number", "document_date",
+            "branch", "client", "enquiry", "subject", "enquiry_reference_number", "document_date",
             "valid_until", "place_of_supply_state_code", "terms", "notes",
         ]
         widgets = {

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Billing branches{% endblock %}
+{% block content %}
+<div class="page-heading">
+  {% include "ui/page_title.html" with title="Billing branches" description="Manage branch addresses, GST registration and warehouse references." only %}
+  <div class="ui-toolbar"><a class="btn btn-outline-secondary" href="{% url 'company_settings' %}">Company settings</a>{% if can_edit %}<a class="btn btn-primary" href="{% url 'company_branch_create' %}">Add branch</a>{% endif %}</div>
+</div>
+<div class="panel-card table-panel">
+  <div class="table-responsive"><table class="table align-middle">
+    <thead><tr><th>Branch</th><th>Address / contact</th><th>State / GSTIN</th><th>Registration</th><th>Warehouse</th><th>Status</th>{% if can_edit %}<th>Action</th>{% endif %}</tr></thead>
+    <tbody>{% for branch in branches %}
+    <tr><td><strong>{{ branch.name }}</strong><div>{{ branch.code }}</div></td><td>{{ branch.address|linebreaksbr }}<div>{{ branch.phone }}</div><div>{{ branch.email }}</div></td><td>{{ branch.get_state_code_display }}<div>{{ branch.gstin|default:"—" }}</div></td><td>{{ branch.get_billing_status_display }}</td><td>{{ branch.warehouse|default:"—" }}</td><td>{% if branch.is_active %}Active{% else %}Inactive{% endif %}</td>{% if can_edit %}<td><a class="btn btn-sm btn-outline-secondary" href="{% url 'company_branch_edit' branch.pk %}">Edit</a></td>{% endif %}</tr>
+    {% empty %}<tr><td colspan="7">No billing branches configured. Documents continue to use the company profile.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+{% endblock %}

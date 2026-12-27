@@ -75,6 +75,61 @@ class CompanyOwnedModel(models.Model):
         abstract = True
 
 
+class CompanyBranch(CompanyOwnedModel):
+    """A company-specific billing identity, optionally linked to a stock warehouse."""
+    class BillingStatus(models.TextChoices):
+        PENDING = "PENDING", "GST registration pending confirmation"
+        REGISTERED = "REGISTERED", "GST registered"
+        UNREGISTERED = "UNREGISTERED", "Not GST registered"
+
+    code = models.CharField(max_length=16)
+    name = models.CharField(max_length=120)
+    address = models.TextField()
+    phone = models.CharField(max_length=80, blank=True)
+    email = models.EmailField(blank=True)
+    state_code = models.CharField(max_length=2, choices=INDIAN_STATE_CHOICES)
+    gstin = models.CharField(max_length=15, blank=True)
+    billing_status = models.CharField(max_length=12, choices=BillingStatus.choices, default=BillingStatus.PENDING)
+    is_active = models.BooleanField(default=True)
+    warehouse = models.OneToOneField("inventory.Warehouse", on_delete=models.SET_NULL, null=True, blank=True, related_name="billing_branch")
+
+    class Meta:
+        ordering = ["name", "pk"]
+        constraints = [models.UniqueConstraint(fields=["company", "code"], name="unique_company_branch_code"),
+                       models.UniqueConstraint(fields=["company", "id"], name="unique_company_branch_id")]
+
+    def __str__(self):
+        return f"{self.name} ({self.code})"
+
+    def clean(self):
+        import re
+        from django.core.exceptions import ValidationError
+        from .constants import is_valid_gstin
+        self.code = (self.code or "").strip().upper()
+        self.gstin = (self.gstin or "").strip().upper()
+        errors = {}
+        if not re.fullmatch(r"[A-Z0-9][A-Z0-9-]{0,15}", self.code):
+            errors["code"] = "Use 1–16 letters, numbers or hyphens."
+        if self.billing_status == self.BillingStatus.REGISTERED:
+            if not is_valid_gstin(self.gstin) or self.gstin[:2] != self.state_code:
+                errors["gstin"] = "A registered branch needs a valid GSTIN matching its state."
+        elif self.gstin:
+            errors["gstin"] = "Clear GSTIN unless the branch is confirmed as registered."
+        if self.warehouse_id and (self.warehouse.company_id != self.company_id or (self.is_active and not self.warehouse.is_active)):
+            errors["warehouse"] = "Select an active warehouse belonging to this company."
+        if errors:
+            raise ValidationError(errors)
+
+    def billing_snapshot(self):
+        return {
+            "name": self.company.legal_name or self.company.name,
+            "branch_name": self.name, "branch_code": self.code,
+            "address": self.address, "phone": self.phone, "email": self.email,
+            "gstin": self.gstin, "state_code": self.state_code,
+            "billing_status": self.billing_status,
+        }
+
+
 class CompanyDocumentSettings(models.Model):
     """Company-scoped document presentation, defaults and numbering preferences."""
     class TemplateStyle(models.TextChoices):

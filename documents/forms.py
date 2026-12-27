@@ -198,9 +198,24 @@ class FinancialDocumentFormMixin:
             # The number embeds the financial year; keep its source date stable once allocated.
             self.fields["document_date"].disabled = True
         self.fields["place_of_supply_state_code"].choices = [("", "Select place of supply")] + INDIAN_STATE_CHOICES
+        from companies.models import CompanyBranch
+        branches = CompanyBranch.objects.filter(company=company, is_active=True)
+        field = self.fields.get("branch")
+        if field is not None:
+            if not branches.exists() and not self.instance.branch_id:
+                self.fields.pop("branch")
+            else:
+                from django.db.models import Q
+                field.queryset = CompanyBranch.objects.filter(company=company).filter(Q(is_active=True) | Q(pk=self.instance.branch_id))
+                field.widget.attrs["class"] = "form-select"
+                field.empty_label = "Select billing branch"
+                field.help_text = "Determines the billing address and GST registration. Pending branches support drafts only."
+                field.required = branches.exists() or bool(self.instance.branch_id)
+                if getattr(self.instance, "quotation_id", None) and self.instance.branch_id:
+                    field.disabled = True
         if not self.instance.pk:
             self.initial.setdefault("document_date", timezone.localdate())
-            if company and company.state_code:
+            if company and company.state_code and "branch" not in self.fields:
                 self.initial.setdefault("place_of_supply_state_code", company.state_code)
 
 class DocumentEmailForm(forms.Form):
